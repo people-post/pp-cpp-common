@@ -526,6 +526,11 @@ bool AppRuntime::IsTeardownQuiesced() {
   return g_gate.state != TeardownState::Open;
 }
 
+uint64_t AppRuntime::TeardownEpoch() {
+  std::lock_guard lock(g_gate.mu);
+  return g_gate.epoch;
+}
+
 void AppRuntime::Shutdown() {
   if (!IsRunning()) {
     return;
@@ -559,34 +564,36 @@ void AppRuntime::ShutdownUI() {
   }
 }
 
-void AppRuntime::PostUI(std::function<void()> task) {
+bool AppRuntime::PostUI(std::function<void()> task) {
   if (!task) {
-    return;
+    return false;
   }
   auto gated = GateTask(std::move(task), GateKind::Posted);
   if (!gated) {
-    return;
+    return false;
   }
   EnsureUIMailbox();
   g_ui_runner->PostTask(std::move(gated));
   if (g_ui_wake_callback) {
     g_ui_wake_callback();
   }
+  return true;
 }
 
-void AppRuntime::PostUIFront(std::function<void()> task) {
+bool AppRuntime::PostUIFront(std::function<void()> task) {
   if (!task) {
-    return;
+    return false;
   }
   auto gated = GateTask(std::move(task), GateKind::Posted);
   if (!gated) {
-    return;
+    return false;
   }
   EnsureUIMailbox();
   g_ui_runner->PostTaskFront(std::move(gated));
   if (g_ui_wake_callback) {
     g_ui_wake_callback();
   }
+  return true;
 }
 
 void AppRuntime::RunUITasks() {
@@ -627,34 +634,35 @@ std::shared_ptr<pp::Executor> AppRuntime::WorkerExecutor(const WorkerLane lane) 
   return std::make_shared<WorkerLaneRuntimeExecutor>(lane);
 }
 
-void AppRuntime::PostWorker(WorkerLane lane, std::function<void()> task) {
+bool AppRuntime::PostWorker(WorkerLane lane, std::function<void()> task) {
   // Mid-shutdown: ThreadRuntime clears running_ before joining the pool. In-flight work may
   // still PostWorker (unlock → directory refresh). No-op once !IsRunning so a nested task
   // cannot race onto another live pool thread before WorkerPool::stopped_ is set. Testing
   // overrides may post without a started ThreadRuntime.
   if (!g_testing_worker_override && !IsRunning()) {
-    return;
+    return false;
   }
   if (!task) {
-    return;
+    return false;
   }
   auto gated = GateTask(std::move(task), GateKind::Posted);
   if (!gated) {
-    return;
+    return false;
   }
   WorkerDispatch::Post(lane, std::move(gated));
+  return true;
 }
 
-void AppRuntime::PostWorkerCritical(std::function<void()> task) {
-  PostWorker(WorkerLane::Critical, std::move(task));
+bool AppRuntime::PostWorkerCritical(std::function<void()> task) {
+  return PostWorker(WorkerLane::Critical, std::move(task));
 }
 
-void AppRuntime::PostWorkerNormal(std::function<void()> task) {
-  PostWorker(WorkerLane::Normal, std::move(task));
+bool AppRuntime::PostWorkerNormal(std::function<void()> task) {
+  return PostWorker(WorkerLane::Normal, std::move(task));
 }
 
-void AppRuntime::PostWorkerBackground(std::function<void()> task) {
-  PostWorker(WorkerLane::Background, std::move(task));
+bool AppRuntime::PostWorkerBackground(std::function<void()> task) {
+  return PostWorker(WorkerLane::Background, std::move(task));
 }
 
 void AppRuntime::PauseWorkers() {
@@ -691,27 +699,28 @@ void AppRuntime::ResumeBackgroundWork() {
   ResumeCoordinator();
 }
 
-void AppRuntime::PostCoordinator(CoordinatorPriority priority, std::function<void()> task) {
+bool AppRuntime::PostCoordinator(CoordinatorPriority priority, std::function<void()> task) {
   if (!IsRunning() || !task) {
-    return;
+    return false;
   }
   auto gated = GateTask(std::move(task), GateKind::Posted);
   if (!gated) {
-    return;
+    return false;
   }
   g_thread_runtime->Coordinator().Post(priority, std::move(gated));
+  return true;
 }
 
-void AppRuntime::PostCoordinatorCritical(std::function<void()> task) {
-  PostCoordinator(CoordinatorPriority::Critical, std::move(task));
+bool AppRuntime::PostCoordinatorCritical(std::function<void()> task) {
+  return PostCoordinator(CoordinatorPriority::Critical, std::move(task));
 }
 
-void AppRuntime::PostCoordinatorNormal(std::function<void()> task) {
-  PostCoordinator(CoordinatorPriority::Normal, std::move(task));
+bool AppRuntime::PostCoordinatorNormal(std::function<void()> task) {
+  return PostCoordinator(CoordinatorPriority::Normal, std::move(task));
 }
 
-void AppRuntime::PostCoordinatorBackground(std::function<void()> task) {
-  PostCoordinator(CoordinatorPriority::Background, std::move(task));
+bool AppRuntime::PostCoordinatorBackground(std::function<void()> task) {
+  return PostCoordinator(CoordinatorPriority::Background, std::move(task));
 }
 
 void AppRuntime::PostToOwnerOrRun(const OwnerThreadId owner, std::function<void()> task) {
@@ -720,33 +729,34 @@ void AppRuntime::PostToOwnerOrRun(const OwnerThreadId owner, std::function<void(
   }
 }
 
-void AppRuntime::PostTo(const OwnerThreadId owner, std::function<void()> task) {
+bool AppRuntime::PostTo(const OwnerThreadId owner, std::function<void()> task) {
   if (!task) {
-    return;
+    return false;
   }
   auto target = OwnerFor(owner);
   if (!target) {
-    return;
+    return false;
   }
   auto gated = GateTask(std::move(task), GateKind::Posted);
   if (!gated) {
-    return;
+    return false;
   }
-  (void)target->Post(std::move(gated)); // a stopped owner destroys it unrun (gate settles)
+  return target->Post(std::move(gated)); // a stopped owner destroys it unrun (gate settles)
 }
 
-void AppRuntime::PostToFront(const OwnerThreadId owner, std::function<void()> task) {
+bool AppRuntime::PostToFront(const OwnerThreadId owner, std::function<void()> task) {
   if (!task) {
-    return;
+    return false;
   }
   auto target = OwnerFor(owner);
   if (!target) {
-    return;
+    return false;
   }
   auto gated = GateTask(std::move(task), GateKind::Posted);
-  if (gated) {
-    (void)target->PostFront(std::move(gated));
+  if (!gated) {
+    return false;
   }
+  return target->PostFront(std::move(gated));
 }
 
 bool AppRuntime::HasOwner(const OwnerThreadId owner) {

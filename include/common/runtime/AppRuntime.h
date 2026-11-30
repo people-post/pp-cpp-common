@@ -109,12 +109,27 @@ public:
   static void ReopenAfterTeardown();
   /** True between QuiesceForTeardown and ReopenAfterTeardown. */
   static bool IsTeardownQuiesced();
+  /**
+   * The gate's epoch: moves at ReopenAfterTeardown, and only there. A post accepted (or a
+   * one-shot timer set) in epoch E that has not run by the time the epoch moves never runs.
+   * A waiter reads it before posting and keeps it with what it waits for: a later read that
+   * differs means the post is dead, for certain. Read before, not after: a reset in between
+   * then makes a live post look dead (done again, harmlessly), never the other way round.
+   * Quit does not move it (nothing waits then).
+   */
+  static uint64_t TeardownEpoch();
 
   // --- Main/UI mailbox (runtime_core; GUI drains each frame, headless lazy-inits) ---
   static void InitializeUI();
   static void ShutdownUI();
-  static void PostUI(std::function<void()> task);
-  static void PostUIFront(std::function<void()> task);
+  /**
+   * Every Post* below returns false when the task is refused: the gate Closed, or Draining and
+   * posted from outside a gated task; for workers, the coordinator and owners also the runtime
+   * down, and an owner unknown or stopped. It never runs. True: accepted; it runs unless a
+   * teardown comes first (TeardownEpoch then moves).
+   */
+  static bool PostUI(std::function<void()> task);
+  static bool PostUIFront(std::function<void()> task);
   static void RunUITasks();
   /** True when the UI mailbox has work — ProcessEvents must not power-save-wait. */
   static bool HasPendingUITasks();
@@ -123,10 +138,10 @@ public:
   static void SetUIWakeCallback(std::function<void()> callback);
 
   // --- Worker pool ---
-  static void PostWorker(WorkerLane lane, std::function<void()> task);
-  static void PostWorkerCritical(std::function<void()> task);
-  static void PostWorkerNormal(std::function<void()> task);
-  static void PostWorkerBackground(std::function<void()> task);
+  static bool PostWorker(WorkerLane lane, std::function<void()> task);
+  static bool PostWorkerCritical(std::function<void()> task);
+  static bool PostWorkerNormal(std::function<void()> task);
+  static bool PostWorkerBackground(std::function<void()> task);
 
   template <typename Result>
   static void PostWorkerAndReply(WorkerLane lane, std::function<Result()> work, std::function<void(Result)> on_done) {
@@ -163,10 +178,10 @@ public:
   static void ResumeBackgroundWork();
 
   // --- Coordinator (orchestration mailbox + timer wheel) ---
-  static void PostCoordinator(CoordinatorPriority priority, std::function<void()> task);
-  static void PostCoordinatorCritical(std::function<void()> task);
-  static void PostCoordinatorNormal(std::function<void()> task);
-  static void PostCoordinatorBackground(std::function<void()> task);
+  static bool PostCoordinator(CoordinatorPriority priority, std::function<void()> task);
+  static bool PostCoordinatorCritical(std::function<void()> task);
+  static bool PostCoordinatorNormal(std::function<void()> task);
+  static bool PostCoordinatorBackground(std::function<void()> task);
   static uint64_t ScheduleCoordinatorRepeating(std::chrono::milliseconds interval, std::function<void()> fn);
   static uint64_t ScheduleCoordinatorOneShot(std::chrono::milliseconds delay, std::function<void()> fn);
   static void CancelCoordinatorTimer(uint64_t timer_id);
@@ -174,9 +189,9 @@ public:
   /** Override worker dispatch for unit tests (does not start a full runtime). */
   // --- Owner threads ---------------------------------------------------------------------------
   /** Post onto an owner (teardown-gated like every mailbox); dropped when the runtime is down. */
-  static void PostTo(OwnerThreadId owner, std::function<void()> task);
+  static bool PostTo(OwnerThreadId owner, std::function<void()> task);
   /** Ahead of the owner's queued tasks. */
-  static void PostToFront(OwnerThreadId owner, std::function<void()> task);
+  static bool PostToFront(OwnerThreadId owner, std::function<void()> task);
   /** The owner exists (registered, runtime initialized and not shut down). */
   static bool HasOwner(OwnerThreadId owner);
   /**
