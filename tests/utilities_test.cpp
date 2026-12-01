@@ -50,4 +50,3 @@ TEST(UtilitiesTest, MonotonicNowMsKeepsTimeWithASteadyClockWhileAwake) {
   // Read one after the other, the two can differ by the step of the coarser one and a scheduler slice, never more.
   EXPECT_LE(std::abs(elapsed - steady_elapsed), 50) << elapsed << " vs " << steady_elapsed;
 }
-
