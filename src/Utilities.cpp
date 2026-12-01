@@ -7,6 +7,10 @@
 #include <cstdint>
 #include <stdexcept>
 
+#if !defined(_WIN32)
+#include <ctime> // clock_gettime
+#endif
+
 #if defined(_WIN32)
 // CRT/Windows shim — see docs/architecture/PLATFORM_CODE.md (allowlisted in common/).
 #include <windows.h>
@@ -88,6 +92,29 @@ std::string GenerateUuid() {
 int64_t NowUnixMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
       .count();
+}
+
+int64_t MonotonicNowMs() {
+#if defined(_WIN32)
+  // Interrupt time since boot, sleep and hibernation included (the "unbiased" interrupt time leaves them out).
+  return static_cast<int64_t>(GetTickCount64());
+#else
+#if defined(__APPLE__)
+  // Darwin's CLOCK_MONOTONIC goes on while the machine sleeps; CLOCK_UPTIME_RAW is the one that stops.
+  constexpr clockid_t kClock = CLOCK_MONOTONIC;
+#elif defined(__linux__) // Android too
+  // CLOCK_MONOTONIC (std::chrono::steady_clock) stops while suspended; CLOCK_BOOTTIME is it plus the time suspended.
+  constexpr clockid_t kClock = CLOCK_BOOTTIME;
+#else
+  constexpr clockid_t kClock = CLOCK_MONOTONIC;
+#endif
+  timespec ts{};
+  if (clock_gettime(kClock, &ts) == 0) {
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + static_cast<int64_t>(ts.tv_nsec) / 1'000'000;
+  }
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+#endif
 }
 
 std::string Trim(const std::string& text) {
