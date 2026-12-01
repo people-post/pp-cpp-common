@@ -1,7 +1,7 @@
 name: build
 
 # Multi-platform CI for pp-cpp-common.
-# Pattern mirrors people-post/pp-browser (.github/workflows/build.yml),
+# Pattern mirrors people-post/pp-dude (.github/workflows/build.yml),
 # simplified for a small static library (no GUI deps, no compiler cache).
 
 on:
