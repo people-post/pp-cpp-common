@@ -14,7 +14,6 @@ add_library(pp_common STATIC
   src/Logger.cpp
   src/Module.cpp
   src/ManualExecutor.cpp
-  src/MetricsRegistry.cpp
   src/SequencedTaskRunner.cpp
   src/SerialExecutor.cpp
   src/ThreadExecutor.cpp
@@ -22,6 +21,7 @@ add_library(pp_common STATIC
   src/Value.cpp
   src/WorkerPool.cpp
   src/io/Json.cpp
+  src/metrics/MetricsRegistry.cpp
   src/runtime/AppRuntime.cpp
   src/runtime/CoordinatorThread.cpp
   src/runtime/OwnerTasks.cpp
