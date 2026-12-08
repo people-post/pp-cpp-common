@@ -17,6 +17,7 @@ Shared C++ foundation for People Post apps (`namespace pp`).
 - `ExtArea` — the signed extension area (pp-browser `SIGNED_FORMATS.md` § 1.2, RC020): the last field of every signed object's signed bytes, `u64 BE length ‖ entries`, each entry `u16 BE type ‖ u32 BE length ‖ value`, bit 15 of the type = critical, strictly ascending types, at most 4 KiB of entries; decode (whole buffer, embedded at an offset, or the entries alone for JSON's `ext_b64`), encode, and the "unknown critical entry" query
 - Human document tree: `Value` / `Object`, `FiFoMap`
 - Hand-written UTF-8 JSON IO (`common/io/Json.h`)
+- `PublicAddress` (`common/net/PublicAddress.h`, `pp::common::net`) — is an IPv4 / IPv6 address one of the public Internet's (private, loopback, link-local, CGNAT, multicast, reserved and test ranges are not; IPv6 forms that embed IPv4 follow the embedded address). Pure byte logic, no sockets; moved from pp-cpp-mesh's `mesh/types/PublicAddress.h` with the same rules
 
 Public headers live under `include/common/` so consumers keep `#include "common/…"`.
 (`Meta` remains a ledger-only typedef shim over `Object`.)

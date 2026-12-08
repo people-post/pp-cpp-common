@@ -22,6 +22,7 @@ add_library(pp_common STATIC
   src/WorkerPool.cpp
   src/io/Json.cpp
   src/metrics/MetricsRegistry.cpp
+  src/net/PublicAddress.cpp
   src/runtime/AppRuntime.cpp
   src/runtime/CoordinatorThread.cpp
   src/runtime/OwnerTasks.cpp
@@ -82,6 +83,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/logger_emit_floor_test.cpp
     tests/logger_line_breaks_test.cpp
     tests/metrics_registry_test.cpp
+    tests/public_address_test.cpp
     tests/utilities_test.cpp
     tests/value_meta_test.cpp
     tests/worker_pool_test.cpp
