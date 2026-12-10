@@ -6,7 +6,7 @@
 #include <chrono>
 #include <thread>
 
-// THREADING.md § Teardown quiesce: queued work drains, continuations run, new outside work is
+// Teardown quiesce: queued work drains, continuations run, new outside work is
 // dropped, running work is waited for, and everything no-ops once Closed until Reopen.
 
 namespace {

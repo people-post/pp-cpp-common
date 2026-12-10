@@ -11,7 +11,7 @@ namespace pp {
 
 /**
  * A child's way to report to its parent: events of the child's own type, handed up and wrapped by
- * each parent into its own, until they reach the runner's queue on its owner thread (THREADING.md § Owner runners).
+ * each parent into its own, until they reach the runner's queue on its owner thread.
  * `Emit` may be called from any thread (a result arriving from I/O or a worker); `After` is how a
  * passive component gets a timer. An unbound outbox drops everything (a component with no parent).
  */

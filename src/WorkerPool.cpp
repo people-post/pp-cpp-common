@@ -146,7 +146,7 @@ size_t WorkerPool::TotalQueuedCount() const {
 }
 
 void WorkerPool::WorkerMain(std::shared_ptr<SharedState> state, const size_t worker_index) {
-  // CRT/pthread shim — see docs/architecture/PLATFORM_CODE.md (allowlisted in common/).
+  // CRT/pthread shim (platform code is allowed in common/).
 #if defined(__ANDROID__) || defined(__linux__)
   const std::string name = "pp-worker-" + std::to_string(worker_index);
   pthread_setname_np(pthread_self(), name.c_str());

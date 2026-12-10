@@ -13,8 +13,7 @@
 namespace pp {
 
 /**
- * The signed extension area (pp-browser projects/release-compatibility/SIGNED_FORMATS.md § 1.2, DECISIONS RC020):
- * the last field of every signed object's signed bytes, a sorted list of typed entries.
+ * The signed extension area: the last field of every signed object's signed bytes, a sorted list of typed entries.
  *
  *   area   = u64 BE byte length of the entries, then the entries     (the form inside signed bytes and binary blobs)
  *   entry  = u16 BE type ‖ u32 BE length ‖ value (`length` bytes)
@@ -41,7 +40,7 @@ namespace pp {
  *   and, for `Decode` of a whole buffer only:
  *   7. `BytesLeftOver`: bytes after the area.
  *
- * Step 5 of the receiver's order (SIGNED_FORMATS § 1.1), after the signature verifies: an unknown critical entry
+ * Step 5 of the receiver's order, after the signature verifies: an unknown critical entry
  * means "update needed" (`FirstUnknownCritical`); unknown non-critical entries are ignored and kept.
  */
 class ExtArea {

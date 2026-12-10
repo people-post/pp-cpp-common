@@ -14,11 +14,10 @@
 namespace pp {
 
 /**
- * Operator metrics (pp-browser node-monitoring D001; names in its docs/contracts/NODE_METRICS.md): counters,
- * gauges and fixed-bucket histograms, rendered as Prometheus text for `/metrics`. Instruments are
- * registered once and then updated lock-free from any thread; components only update them (no
- * threads, no timers). Labels are fixed at registration and low-cardinality — never peer ids,
- * account ids, addresses or content (the `Metrics.h` rule).
+ * Operator metrics: counters, gauges and fixed-bucket histograms, rendered as Prometheus text for
+ * `/metrics`. Instruments are registered once and then updated lock-free from any thread; components
+ * only update them (no threads, no timers). Labels are fixed at registration and low-cardinality —
+ * never peer ids, account ids, addresses or content.
  */
 using MetricLabels = std::vector<std::pair<std::string, std::string>>;
 

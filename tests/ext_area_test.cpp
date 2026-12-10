@@ -1,9 +1,9 @@
-// The signed extension area (common/ExtArea.h; pp-browser SIGNED_FORMATS.md § 1.2, § 6 "Extension area").
+// The signed extension area (common/ExtArea.h).
 //
-// Frozen vectors: pp-specs' vectors/ext_area_vectors.json, read at its pinned tag by every implementation
-// (packages/shared/src/sign-payload/ext-area.ts). Each case's bytes are written here by hand, not by the encoder, so
-// the file checks the codec rather than echoing it. The committed file is checked against what this test builds;
-// PP_WRITE_EXT_AREA_VECTORS=<path> writes a fresh one. The file's shape:
+// Frozen vectors: pp-specs' vectors/ext_area_vectors.json, read at its pinned tag by every implementation. Each
+// case's bytes are written here by hand, not by the encoder, so the file checks the codec rather than echoing it. The
+// committed file is checked against what this test builds; PP_WRITE_EXT_AREA_VECTORS=<path> writes a fresh one. The
+// file's shape:
 //
 //   format        "pp-cpp-common ext area vectors v1"
 //   layout        the byte layout and the cap, in words and numbers (critical_bit, max_entries_bytes)

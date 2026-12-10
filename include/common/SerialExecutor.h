@@ -9,7 +9,7 @@ namespace pp {
 
 /**
  * An executor that runs its tasks one at a time, on one thread: an owner thread, a library's control
- * lane (pp-cpp-mesh's), a test's queue. Besides posting it schedules (PostAfter) and lets a caller on
+ * lane, a test's queue. Besides posting it schedules (PostAfter) and lets a caller on
  * another thread run a lifecycle edge on it and wait (RunAndWait).
  *
  * RunsTasksOnCurrentThread is true on its thread, so its owner can assert affinity.

@@ -17,7 +17,7 @@ struct ThreadRuntimeConfig {
 
 /**
  * Application-owned thread budget: worker pool + coordinator thread.
- * Start from the composition root (Application, pp-node); subsystems borrow via AppRuntime.
+ * Start from the app's composition root; subsystems borrow via AppRuntime.
  */
 class ThreadRuntime : public Module {
 public:

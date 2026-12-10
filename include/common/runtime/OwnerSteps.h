@@ -10,7 +10,7 @@
 namespace pp {
 
 /**
- * A component's next steps waiting for their event (THREADING.md § Owner runners): owner-only
+ * A component's next steps waiting for their event: owner-only
  * continuations keyed by id. The component stores a step, reports `Continue{id}` — or, for a result
  * arriving from another thread, `Continue{id, value}` — through its outbox, and runs the step when
  * that event comes back. A step never crosses a thread; only the value does. An id with no step

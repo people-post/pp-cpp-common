@@ -8,7 +8,7 @@ namespace pp {
 
 /**
  * Somewhere tasks run — a thread, a lane of a pool, an app's main loop. Libraries take the executors
- * they run on from the app (pp-cpp-mesh's control lane and workers) instead of reaching for its
+ * they run on from the app (a library's control lane and workers) instead of reaching for its
  * threads.
  *
  * Post never blocks and never runs the task inline; a task posted after the executor stopped may be

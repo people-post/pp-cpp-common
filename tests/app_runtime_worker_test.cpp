@@ -106,7 +106,7 @@ TEST(AppRuntimeWorkerTest, PauseBackgroundWorkPausesWorkerPool) {
   pp::AppRuntime::Shutdown();
 }
 
-// Quit during unlock/EnsureMessagingReady: in-flight work may PostWorker (e.g. directory
+// Quit during unlock: in-flight work may PostWorker (e.g. directory
 // refresh) while AppRuntime::Shutdown joins the pool. Must not assert, and must not run the
 // nested task (PostWorker no-ops once ThreadRuntime has cleared running_).
 TEST(AppRuntimeWorkerTest, ShutdownToleratesInFlightNestedPost) {

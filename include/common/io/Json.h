@@ -28,7 +28,7 @@ std::string objectToJsonString(const Object& o, int indent = -1);
  */
 bool objectFromJsonString(Object& out, const std::string& json);
 
-/** @deprecated Prefer objectToJsonString — kept for ledger Meta call sites. */
+/** @deprecated Prefer objectToJsonString — kept for consumers' Meta call sites. */
 inline std::string metaToJsonString(const Object& o, int indent = -1) {
   return objectToJsonString(o, indent);
 }
