@@ -1,4 +1,4 @@
-# pp-cpp-common's C++ style (shared by pp-browser and the pp-cpp-* libraries). The whole tree is formatted with
+# pp-cpp-common's C++ style (the libraries and apps above this one share it). The whole tree is formatted with
 # clang-format 23.1.5 — use exactly that version (`pip install clang-format==23.1.5`); CI checks every file.
 BasedOnStyle: Google
 ColumnLimit: 120

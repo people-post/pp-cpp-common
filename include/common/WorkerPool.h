@@ -24,7 +24,7 @@ enum class WorkerLane { Critical, Normal, Background };
 /** Fixed-size pool with three priority lanes. Only pool threads may run long blocking work. */
 class WorkerPool : public Module {
 public:
-  /** Floor for HTTP / LLM / Argon2 concurrency. Amp Connect waits use MeshControlPool (pp-browser). */
+  /** Floor for HTTP / LLM / Argon2 concurrency. Connection waits run on a pool of their own, above this library. */
   static constexpr size_t kMinThreadCount = 2;
   static constexpr size_t kMaxThreadCount = 8;
   static constexpr size_t kDefaultThreadCount = 4;

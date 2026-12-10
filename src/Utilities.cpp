@@ -12,12 +12,12 @@
 #endif
 
 #if defined(_WIN32)
-// CRT/Windows shim — see docs/architecture/PLATFORM_CODE.md (allowlisted in common/).
+// CRT/Windows shim (platform code is allowed in common/).
 #include <windows.h>
 #include <bcrypt.h>
 #elif defined(__APPLE__) || defined(__ANDROID__)
 // Android before __linux__ (bionic defines both): getrandom() is only declared from API 28, while
-// arc4random_buf() is in bionic <stdlib.h> at every API level (pp-browser builds for android-24).
+// arc4random_buf() is in bionic <stdlib.h> at every API level (apps build for android-24).
 #include <cstdlib> // arc4random_buf
 #elif defined(__linux__)
 #include <cerrno>

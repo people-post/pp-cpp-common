@@ -15,7 +15,7 @@
 // AppRuntime::DrainWorkersThenUI is a completion barrier: every Critical / Normal worker task posted before it
 // began, and the work those tasks post while they run, has finished before it returns true. The lanes are priority
 // lanes of one multi-threaded pool, so a marker task proves nothing: it can run on a free thread while an earlier
-// task still runs on another (pp-browser DeliveryOutboxTest on the macOS runner).
+// task still runs on another (seen in an app's test on the macOS runner).
 
 namespace pp {
 

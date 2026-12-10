@@ -37,7 +37,7 @@ std::mutex g_log_mu;
 logging::Logger* g_log = nullptr;
 
 // Sequenced "UI"/main mailbox — process runtime (not RmlUi). Used by GUI frame drain
-// and by headless/lib reply paths (e.g. MeshDirectoryCache → PostUI).
+// and by headless/lib reply paths (e.g. a directory cache's PostUI).
 std::unique_ptr<SequencedTaskRunner> g_ui_runner;
 
 /** Owner threads, created by Initialize and stopped (joined) by Shutdown. */
@@ -150,7 +150,7 @@ void EnsureUIMailbox() {
 }
 
 /**
- * Teardown gate over every runtime mailbox (THREADING.md § Teardown quiesce). Owners post raw
+ * Teardown gate over every runtime mailbox. Owners post raw
  * `this` onto workers / coordinator / UI that teardown does not join before freeing them
  * (dogfood 2026-09-24 SIGSEGV + audit of ~15 owners); one gate replaces per-owner guards.
  */
@@ -379,7 +379,7 @@ void AppRuntime::BeginShutdown() {
     return;
   }
   // Last resort: if graceful joins hang past the product quit budget, abandon the process.
-  // Documented in THREADING.md — not a substitute for budgeted Shutdown joins.
+  // Not a substitute for budgeted Shutdown joins.
   // Pass process-lifetime façade Logger& into the free helper (Logger is not safely copyable).
   std::thread([deadline, gen]() {
     InitLogging();
@@ -537,8 +537,8 @@ void AppRuntime::Shutdown() {
   }
   // Owners first: their in-flight task may post to workers, which are still up.
   StopOwnerThreads();
-  // Join while WorkerDispatch still points at the pool. In-flight work (e.g. unlock →
-  // EnsureMessagingReady → MeshDirectoryCache::RequestRefresh) may PostWorker; the pool
+  // Join while WorkerDispatch still points at the pool. In-flight work (e.g. a directory
+  // refresh started on unlock) may PostWorker; the pool
   // no-ops once stopped_. Uninstalling first asserted in WorkerDispatch::Post.
   g_thread_runtime->Shutdown();
   if (!g_testing_worker_override) {

@@ -163,8 +163,8 @@ public:
   }
 
   /**
-   * One worker lane as an executor, for libraries that take theirs from the host (pp-cpp-mesh's
-   * `work` / `blocking`). Posts go through PostWorker: teardown-gated, dropped when not running.
+   * One worker lane as an executor, for libraries that take theirs from the host (a `work` or
+   * `blocking` executor). Posts go through PostWorker: teardown-gated, dropped when not running.
    */
   static std::shared_ptr<pp::Executor> WorkerExecutor(WorkerLane lane);
 
@@ -230,7 +230,7 @@ public:
   static std::string OwnerName(OwnerThreadId owner);
 
   /**
-   * Tests / harnesses without Amp: a serial lane standing in for a mesh's io lane (fake dial
+   * Tests / harnesses without a transport: a serial lane standing in for a mesh's io lane (fake dial
    * registries), apart from the owners as the real lane is. In Manual mode it has no thread and is
    * drained with the owners (RunOwnerTasks / RunAllOwnerTasks / RunUIAndOwnerTasks); Dedicated, it
    * has its own. Timers fire on the coordinator (wall clock). Never used by the app.

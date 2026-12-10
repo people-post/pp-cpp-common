@@ -39,7 +39,7 @@ public:
 
   bool IsSettled() const { return state_->settled.load(std::memory_order_acquire); }
 
-  /** True when both handles share the same waiter (circuit-relay inflight table). */
+  /** True when both handles share the same waiter (e.g. a caller's in-flight table). */
   bool SameAs(const SettledWait& other) const { return state_ == other.state_; }
 
   RoeT Wait(std::chrono::milliseconds timeout, E timed_out) {

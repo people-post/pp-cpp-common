@@ -14,13 +14,13 @@ Shared C++ foundation for People Post apps (`namespace pp`).
 - **Process runtime** (`common/runtime/`): `AppRuntime` — worker pool, coordinator (mailbox + timer wheel), UI mailbox, a teardown gate (`QuiesceForTeardown`; `TeardownEpoch` and the `Post*` results tell a waiter its post was dropped), and **owner threads** the app registers (`AppRuntimeConfig::owners`: id + thread name; Dedicated, or Manual for tests). On an owner: `OwnerExecutor` / `RuntimeOwnerExecutor` (where a runner runs), `OwnerTasks` (one object's posts and timers, dropped with it), `OwnerOutbox` (a child's typed report to its parent), `OwnerSteps` (continuations waiting for an event); `QueueOwnerExecutor` for tests. `PP_ASSERT_ON_OWNER` checks affinity in debug builds
 - `CivilTime`, `Utilities` (clocks: `NowUnixMs` for a stored or shared moment, `MonotonicNowMs` for durations; it counts time asleep and never jumps)
 - Binary wire helpers (`Serialize`, `BinaryPack`)
-- `ExtArea` — the signed extension area (pp-browser `SIGNED_FORMATS.md` § 1.2, RC020): the last field of every signed object's signed bytes, `u64 BE length ‖ entries`, each entry `u16 BE type ‖ u32 BE length ‖ value`, bit 15 of the type = critical, strictly ascending types, at most 4 KiB of entries; decode (whole buffer, embedded at an offset, or the entries alone for JSON's `ext_b64`), encode, and the "unknown critical entry" query
+- `ExtArea` — the signed extension area: the last field of every signed object's signed bytes, `u64 BE length ‖ entries`, each entry `u16 BE type ‖ u32 BE length ‖ value`, bit 15 of the type = critical, strictly ascending types, at most 4 KiB of entries; decode (whole buffer, embedded at an offset, or the entries alone for JSON's `ext_b64`), encode, and the "unknown critical entry" query
 - Human document tree: `Value` / `Object`, `FiFoMap`
 - Hand-written UTF-8 JSON IO (`common/io/Json.h`)
-- `PublicAddress` (`common/net/PublicAddress.h`, `pp::common::net`) — is an IPv4 / IPv6 address one of the public Internet's (private, loopback, link-local, CGNAT, multicast, reserved and test ranges are not; IPv6 forms that embed IPv4 follow the embedded address). Pure byte logic, no sockets; moved from pp-cpp-mesh's `mesh/types/PublicAddress.h` with the same rules
+- `PublicAddress` (`common/net/PublicAddress.h`, `pp::common::net`) — is an IPv4 / IPv6 address one of the public Internet's (private, loopback, link-local, CGNAT, multicast, reserved and test ranges are not; IPv6 forms that embed IPv4 follow the embedded address). Pure byte logic, no sockets; moved down from a library above this one with the same rules
 
 Public headers live under `include/common/` so consumers keep `#include "common/…"`.
-(`Meta` remains a ledger-only typedef shim over `Object`.)
+(`Meta` remains a typedef shim over `Object`, kept for one consumer's call sites.)
 
 ## Build
 
@@ -34,7 +34,7 @@ CI (`.github/workflows/build.yml`) builds and tests on Ubuntu 24.04, Windows 202
 
 ### Frozen vectors
 
-[`ext_area_vectors.json`](https://github.com/people-post/pp-specs/blob/main/vectors/ext_area_vectors.json) is the extension area's cross-implementation set (SIGNED_FORMATS § 6). It lives in [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md), which every implementation (this library, pp-browser, the relay) reads at a pinned tag: the tests fetch it ([`cmake/PpSpecs.cmake`](cmake/PpSpecs.cmake); `-DPP_SPECS_SOURCE_DIR=<checkout>` for a local one). Its shape is described at the top of [`tests/ext_area_test.cpp`](tests/ext_area_test.cpp), which builds the file by hand-written bytes and fails when pp-specs' file differs. After a deliberate change (new cases only), write a fresh file and bring it to pp-specs by pull request, then move the pin:
+[`ext_area_vectors.json`](https://github.com/people-post/pp-specs/blob/main/vectors/ext_area_vectors.json) is the extension area's cross-implementation set. It lives in [pp-specs](https://github.com/people-post/pp-specs/blob/main/vectors/README.md), which every implementation reads at a pinned tag: the tests fetch it ([`cmake/PpSpecs.cmake`](cmake/PpSpecs.cmake); `-DPP_SPECS_SOURCE_DIR=<checkout>` for a local one). Its shape is described at the top of [`tests/ext_area_test.cpp`](tests/ext_area_test.cpp), which builds the file by hand-written bytes and fails when pp-specs' file differs. After a deliberate change (new cases only), write a fresh file and bring it to pp-specs by pull request, then move the pin:
 
 ```bash
 PP_WRITE_EXT_AREA_VECTORS=/tmp/ext_area_vectors.json ./build/pp_common_test --gtest_filter='ExtAreaVectorsTest.*'
@@ -55,7 +55,7 @@ FetchContent_MakeAvailable(pp_cpp_common)
 target_link_libraries(your_target PUBLIC pp_common)
 ```
 
-Release flow: land on `main` (the only branch; there is no `develop`) → tag `vX.Y.Z` on `main`.
+Release flow: land on `main` (the only branch; there is no `develop`). A release bumps the version (`project(… VERSION)` in [`CMakeLists.txt`](CMakeLists.txt)) as the last commit of the feature PR (`release: vX.Y.Z` or `chore: vX.Y.Z`), not in a separate PR; once every check of that PR has passed, its merge commit on `main` is tagged `vX.Y.Z`.
 
 ## Formatting
 

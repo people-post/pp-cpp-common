@@ -6,8 +6,8 @@ namespace pp::common::net {
 
 /**
  * Is an address one of the public Internet's? Pure byte logic, no sockets: the post-DNS guard on peer-supplied URLs
- * (an HTTP client that may reach public hosts only) and the mesh's dial-back read it. Moved here from pp-cpp-mesh's
- * `mesh/types/PublicAddress.h` (pp-dude capability-repos NETWORK_LAYERS, step 1), with the same rules.
+ * (an HTTP client that may reach public hosts only) and a mesh's dial-back read it. Moved down here from a library
+ * above this one, with the same rules.
  */
 
 /** False for RFC 1918 / loopback / link-local / CGNAT / multicast / reserved / test ranges. */

@@ -12,8 +12,8 @@
 namespace pp {
 
 /**
- * The OwnerExecutor of a runner on one of the runtime's owner threads (THREADING.md § Owner
- * runners). The runner holds it and hands it down; its components never name the thread.
+ * The OwnerExecutor of a runner on one of the runtime's owner threads. The runner holds it
+ * and hands it down; its components never name the thread.
  *
  * Without that owner (runtime not initialized or shut down, a harness), work goes to the UI thread
  * instead; RunAndWait runs inline then, the caller standing in for the owner (IsCurrent() is true
