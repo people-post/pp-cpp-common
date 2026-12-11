@@ -1,6 +1,7 @@
 # cmake/PpFetchPin.cmake against local git repositories (no network): the first pin wins, a newer later pin warns, an
 # older one goes into the status line, a -D tag wins on the first configure and stays, a moved pin is followed,
-# pp_pins_from fills the gaps, and a local source is the top-level build's choice.
+# pp_pins_from fills the gaps, a local source is the top-level build's choice, and the fetch cache mirrors a repository
+# once and serves pins from the mirror (new tags fetched into it, the repository itself no longer needed).
 #
 #   cmake -DPP_FETCH_PIN=<PpFetchPin.cmake> -DWORK_DIR=<scratch dir> [-DGENERATOR=<generator>] [-DMAKE_PROGRAM=<path>]
 #         -P pp_fetch_pin_test.cmake
@@ -94,7 +95,12 @@ endforeach()
   if(MAKE_PROGRAM)
     list(APPEND _generator "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}")
   endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_src}" -B "${WORK_DIR}/${case}/build" ${_generator} ${ARGN}
+  # The fetch cache is off unless a case turns it on (never the machine's own cache).
+  set(_cache -DPP_FETCH_CACHE=)
+  if("${ARGN}" MATCHES "PP_FETCH_CACHE=")
+    set(_cache "")
+  endif()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_src}" -B "${WORK_DIR}/${case}/build" ${_generator} ${_cache} ${ARGN}
                   RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
   if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "${case}: configure failed\n${_out}\n${_err}")
@@ -184,3 +190,33 @@ expect(moved "${_log}" "RESULT lib-a=v1.1.0")
 string(REPLACE "@A@" "v1.1.0" _body "${_nested}")
 configure_root(source_dir "${_body}" _log "-DLIB_B_SOURCE_DIR=${WORK_DIR}/repos/lib-b")
 expect(source_dir "${_log}" "lib-b from ${WORK_DIR}/repos/lib-b (LIB_B_SOURCE_DIR; pin v2.0.0)")
+
+# The fetch cache: a mirror per repository, made on first use; a pin it lacks is fetched into it; a pin it has is cloned
+# from it even when the repository is gone.
+set(_cache "-DPP_FETCH_CACHE=${WORK_DIR}/fetch-cache")
+string(REPLACE "@A@" "v1.0.0" _body "${_plain}")
+configure_root(cache_first "${_body}" _log "${_cache}")
+expect(cache_first "${_log}" "RESULT lib-a=v1.0.0")
+expect(cache_first "${_log}" "PpFetchPin: mirroring ${WORK_DIR}/repos/lib-a")
+file(GLOB _mirrors "${WORK_DIR}/fetch-cache/*lib-a")
+if(NOT _mirrors)
+  message(SEND_ERROR "cache: no mirror of lib-a in ${WORK_DIR}/fetch-cache")
+endif()
+
+set(_a "${WORK_DIR}/repos/lib-a")
+file(WRITE "${_a}/VERSION" "v1.2.0")
+git("${_a}" add -A)
+git("${_a}" commit -q -m v1.2.0)
+git("${_a}" tag v1.2.0)
+string(REPLACE "@A@" "v1.2.0" _body "${_plain}")
+configure_root(cache_new_tag "${_body}" _log "${_cache}")
+expect(cache_new_tag "${_log}" "RESULT lib-a=v1.2.0")
+expect(cache_new_tag "${_log}" "PpFetchPin: fetching v1.2.0 into the mirror")
+expect_not(cache_new_tag "${_log}" "PpFetchPin: mirroring")
+
+file(RENAME "${_a}" "${_a}-away")
+string(REPLACE "@A@" "v1.0.0" _body "${_plain}")
+configure_root(cache_offline "${_body}" _log "${_cache}")
+file(RENAME "${_a}-away" "${_a}")
+expect(cache_offline "${_log}" "RESULT lib-a=v1.0.0")
+expect_not(cache_offline "${_log}" "PpFetchPin: mirroring")

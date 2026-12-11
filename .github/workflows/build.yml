@@ -180,6 +180,15 @@ jobs:
             ${{ runner.os }}-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-
             ${{ runner.os }}-ccache-v1-
 
+      # The pinned repositories' mirrors (PpFetchPin's fetch cache, pp-specs cpp-source-layout CS021), kept between
+      # runs and keyed by the pin list: a run clones its pins from them and goes to the network only for a new tag.
+      - name: Restore the fetch cache
+        uses: actions/cache@v4
+        with:
+          path: .pp-fetch
+          key: pp-fetch-${{ runner.os }}-${{ hashFiles('cmake/PpPins.cmake') }}
+          restore-keys: pp-fetch-${{ runner.os }}-
+
       - name: Configure
         shell: bash
         run: |
@@ -189,6 +198,7 @@ jobs:
           fi
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release \
             -DPP_COMMON_BUILD_TESTS=ON \
+            -DPP_FETCH_CACHE="$PWD/.pp-fetch" \
             "${generator[@]}"
 
       - name: Build

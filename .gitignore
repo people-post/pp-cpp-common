@@ -70,3 +70,4 @@ Testing/
 build/
 
 .DS_Store
+/.pp-fetch/
