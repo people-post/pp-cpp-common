@@ -217,11 +217,28 @@ jobs:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ runner.os }}-ccache-v1-${{ env.PP_RUNNER_IMAGE }}-${{ github.run_id }}
 
+  # A project outside pp that adds this repository's root after its own googletest (docs/BUILD.md; pp-specs
+  # cpp-source-layout CS019): it configures and builds without this repository's tests, and with them on it configures
+  # against the consumer's googletest.
+  consumer:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build the consumer
+        run: |
+          cmake -S cmake/consumers/basic -B build-consumer -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-consumer -j 2
+          ./build-consumer/pp_common_consumer
+      - name: Configure it with this repository's tests on
+        run: cmake -S cmake/consumers/basic -B build-consumer-tests -DCMAKE_BUILD_TYPE=Release -DPP_COMMON_BUILD_TESTS=ON
+
   # The one check branch protection requires: every job passed or was skipped as planned. A build the changes job skips
   # reports no check of its own (a docs-only PR builds nothing, a scripts-only one Linux alone), so branch protection
   # asks for this one instead of each build.
   required:
-    needs: [format, changes, build]
+    needs: [format, changes, build, consumer]
     if: always()
     runs-on: ubuntu-24.04
     steps:

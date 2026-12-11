@@ -5,7 +5,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(PP_COMMON_BUILD_TESTS "Build pp-cpp-common unit tests" OFF)
+# Tests are this repository's own CI's: on when it is the top-level project, off inside another project's build
+# (pp-specs cpp-source-layout CS014).
+option(PP_COMMON_BUILD_TESTS "Build pp-cpp-common unit tests" ${PROJECT_IS_TOP_LEVEL})
 
 add_library(pp_common STATIC
   src/AtomicFileWrite.cpp
@@ -61,15 +63,28 @@ install(EXPORT pp_commonTargets
 
 if(PP_COMMON_BUILD_TESTS)
   enable_testing()
-  include(FetchContent)
-  set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-  FetchContent_Declare(
-    googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG v1.14.0
-  )
-  FetchContent_MakeAvailable(googletest)
-  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpSpecs.cmake)
+  # googletest: a build that already has one (a consumer's own) keeps it (CS015); otherwise pp's version, under this
+  # directory's binary folder. Its options are plain variables, which its option() and set(CACHE) honour.
+  if(NOT TARGET GTest::gtest)
+    include(FetchContent)
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    set(CMAKE_POLICY_DEFAULT_CMP0126 NEW)
+    set(gtest_force_shared_crt ON)
+    set(INSTALL_GTEST OFF)
+    FetchContent_Declare(
+      googletest
+      GIT_REPOSITORY https://github.com/google/googletest.git
+      GIT_TAG v1.14.0
+      SOURCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/_deps/googletest-src
+      BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR}/_deps/googletest-build
+      SUBBUILD_DIR ${CMAKE_CURRENT_BINARY_DIR}/_deps/googletest-subbuild
+    )
+    FetchContent_MakeAvailable(googletest)
+  endif()
+  # pp-specs' vectors, at this repository's pin. By path: a consumer's own PpPins on the module path is not this one.
+  list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpPins.cmake")
+  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpSpecs.cmake")
 
   add_executable(pp_common_test
     tests/atomic_file_write_test.cpp
