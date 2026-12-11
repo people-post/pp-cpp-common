@@ -40,6 +40,10 @@ CI (`.github/workflows/build.yml`) builds and tests on Ubuntu 24.04, Windows 202
 PP_WRITE_EXT_AREA_VECTORS=/tmp/ext_area_vectors.json ./build/pp_common_test --gtest_filter='ExtAreaVectorsTest.*'
 ```
 
+### Pins (`cmake/PpFetchPin.cmake`)
+
+[`cmake/PpFetchPin.cmake`](cmake/PpFetchPin.cmake) is the mechanism every pp repository uses to pin the libraries it builds against (`pp_pin`, `pp_pins_from`, `pp_pin_make_available`), and this is its canonical copy: each repository that keeps a pin list carries a byte-for-byte copy, which its lint checks against this one at its pin ([pp-specs cpp-source-layout CS012, CS016](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/DECISIONS.md)). A fix lands here first. In one configure the first pin of a library wins, a `-D<PREFIX>_GIT_TAG` wins over every list, and a later list asking for a newer tag gets a warning; the file's header has the details. The `pp_fetch_pin` test checks that behaviour against local git repositories.
+
 ## Consume (FetchContent)
 
 Pin a **release tag cut from `main`** (do not track floating branch tips such as `main`):

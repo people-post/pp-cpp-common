@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(pp-cpp-common VERSION 1.8.0 LANGUAGES CXX)
+project(pp-cpp-common VERSION 1.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,4 +105,13 @@ if(PP_COMMON_BUILD_TESTS)
     GTest::gtest_main)
   include(GoogleTest)
   gtest_discover_tests(pp_common_test)
+
+  # cmake/PpFetchPin.cmake, the canonical copy of the pin mechanism, against local git repositories.
+  add_test(NAME pp_fetch_pin
+    COMMAND ${CMAKE_COMMAND}
+      -DPP_FETCH_PIN=${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpFetchPin.cmake
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/pp_fetch_pin_test
+      -DGENERATOR=${CMAKE_GENERATOR}
+      -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/pp_fetch_pin_test.cmake)
 endif()
