@@ -25,7 +25,7 @@ Public headers live under `include/common/` so consumers keep `#include "common/
 ## Build
 
 ```bash
-cmake -S . -B build -DPP_COMMON_BUILD_TESTS=ON
+cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
@@ -44,20 +44,9 @@ PP_WRITE_EXT_AREA_VECTORS=/tmp/ext_area_vectors.json ./build/pp_common_test --gt
 
 [`cmake/PpFetchPin.cmake`](cmake/PpFetchPin.cmake) is the mechanism every pp repository uses to pin the libraries it builds against (`pp_pin`, `pp_pins_from`, `pp_pin_make_available`), and this is its canonical copy: each repository that keeps a pin list carries a byte-for-byte copy, which its lint checks against this one at its pin ([pp-specs cpp-source-layout CS012, CS016](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/DECISIONS.md)). A fix lands here first. In one configure the first pin of a library wins, a `-D<PREFIX>_GIT_TAG` wins over every list, and a later list asking for a newer tag gets a warning; the file's header has the details. The `pp_fetch_pin` test checks that behaviour against local git repositories.
 
-## Consume (FetchContent)
+## Consume
 
-Pin a **release tag cut from `main`** (do not track floating branch tips such as `main`):
-
-```cmake
-include(FetchContent)
-FetchContent_Declare(
-  pp_cpp_common
-  GIT_REPOSITORY https://github.com/people-post/pp-cpp-common.git
-  GIT_TAG v1.0.0
-)
-FetchContent_MakeAvailable(pp_cpp_common)
-target_link_libraries(your_target PUBLIC pp_common)
-```
+Add the repository's root at a release tag cut from `main` (do not track floating branch tips such as `main`). [docs/BUILD.md](docs/BUILD.md#inside-another-project) has the snippet and what a consumer needs (CMake, languages, Windows settings, the options it reads); inside another project its tests stay off.
 
 Release flow: land on `main` (the only branch; there is no `develop`). A release bumps the version (`project(… VERSION)` in [`CMakeLists.txt`](CMakeLists.txt)) as the last commit of the feature PR (`release: vX.Y.Z` or `chore: vX.Y.Z`), not in a separate PR; once every check of that PR has passed, its merge commit on `main` is tagged `vX.Y.Z`.
 
