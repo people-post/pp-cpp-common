@@ -71,6 +71,8 @@ case_ "a vendor/ folder elsewhere" "src/vendor/baz/ is vendored" "mkdir -p src/v
 case_ "a version moved" "UPSTREAM.json '1.3'" "sed -i 's/\"version\": \"1.2\"/\"version\": \"1.3\"/' third_party/UPSTREAM.json"
 case_ "a section gone" "has no section '### GT'" "python3 -c \"p='THIRD_PARTY_NOTICES.md'; s=open(p).read(); open(p, 'w').write(s.split('## Build')[0])\""
 case_ "a section for nothing" "is no component in UPSTREAM.json" "printf '\\n### Old\\n' >> THIRD_PARTY_NOTICES.md"
+case_ "a component both vendored and fetched passes" ok "mkdir gt; echo z > gt/g.c; python3 -c \"import json; p='third_party/UPSTREAM.json'; d=json.load(open(p)); d['gt']['path']='gt'; json.dump(d, open(p, 'w')); p='THIRD_PARTY_NOTICES.md'; s=open(p).read(); open(p, 'w').write(s.replace('\\\`cmake/x.cmake\\\`', '\\\`gt\\\`'))\""
+case_ "a vendored and fetched component is placed by its path" "the notices say it sits at" "mkdir gt; echo z > gt/g.c; python3 -c \"import json; p='third_party/UPSTREAM.json'; d=json.load(open(p)); d['gt']['path']='gt'; json.dump(d, open(p, 'w'))\""
 case_ "no notices file" "is missing" "rm THIRD_PARTY_NOTICES.md"
 case_ "a repository that carries nothing passes" ok "rm -rf third_party cmake; printf '# n\\n\\nNone.\\n' > THIRD_PARTY_NOTICES.md"
 exit $failed
