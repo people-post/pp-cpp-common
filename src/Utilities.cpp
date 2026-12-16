@@ -1,5 +1,7 @@
 #include "common/Utilities.h"
 
+#include "internal/OsRandom.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -26,13 +28,11 @@
 #include <cstdio>
 #endif
 
-namespace pp::util {
-
-namespace {
+namespace pp::internal {
 
 // Fills `bytes` with OS-CSPRNG output. GenerateUuid's callers use the result
-// as a nonce/identifier, so a seeded PRNG (predictable given the seed) is not
-// acceptable here.
+// as a nonce/identifier, and the shareable line's Ref as a hash key, so a seeded
+// PRNG (predictable given the seed) is not acceptable here.
 void FillRandomBytes(uint8_t* bytes, size_t count) {
 #if defined(_WIN32)
   const NTSTATUS status = BCryptGenRandom(nullptr, bytes, static_cast<ULONG>(count), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
@@ -67,11 +67,13 @@ void FillRandomBytes(uint8_t* bytes, size_t count) {
 #endif
 }
 
-} // namespace
+} // namespace pp::internal
+
+namespace pp::util {
 
 std::string GenerateUuid() {
   std::array<uint8_t, 16> bytes{};
-  FillRandomBytes(bytes.data(), bytes.size());
+  internal::FillRandomBytes(bytes.data(), bytes.size());
   // RFC 4122 version 4 (random), variant 1 (10xx).
   bytes[6] = static_cast<uint8_t>((bytes[6] & 0x0F) | 0x40);
   bytes[8] = static_cast<uint8_t>((bytes[8] & 0x3F) | 0x80);
