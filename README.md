@@ -44,6 +44,16 @@ PP_WRITE_EXT_AREA_VECTORS=/tmp/ext_area_vectors.json ./build/pp_common_test --gt
 
 [`cmake/PpFetchPin.cmake`](cmake/PpFetchPin.cmake) is the mechanism every pp repository uses to pin the libraries it builds against (`pp_pin`, `pp_pins_from`, `pp_pin_make_available`), and this is its canonical copy: each repository that keeps a pin list carries a byte-for-byte copy, which its lint checks against this one at its pin ([pp-specs cpp-source-layout CS012, CS016](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/DECISIONS.md)). A fix lands here first. In one configure the first pin of a library wins, a `-D<PREFIX>_GIT_TAG` wins over every list, and a later list asking for a newer tag gets a warning; the file's header has the details. A machine fetches each pinned repository once: `PpFetchPin` keeps a mirror per repository in `PP_FETCH_CACHE` (default: the user's cache folder, `pp-fetch/`; empty turns it off), clones pins from it, and goes to the network only to create a mirror or fetch a tag it lacks (CS021); CI keeps the folder between runs, keyed by the pin list. The `pp_fetch_pin` test checks all of it against local git repositories.
 
+### Third-party notices (`scripts/check_third_party_notices.py`)
+
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) says what third-party code this repository carries: none that ships,
+and GoogleTest for the tests. [`scripts/check_third_party_notices.py`](scripts/check_third_party_notices.py) is the
+canonical check of such a file ([pp-specs cpp-source-layout CS023](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/DECISIONS.md)):
+every pp repository copies it unchanged and runs it in its lint. A repository lists its components in `UPSTREAM.json`
+(the format is the script's docstring), and the check holds the notices to that list, to the licence files' text, to
+the folders under `third_party/`, `vendor/` and `extern/`, and to every third-party `FetchContent_Declare`. A fix lands
+here first, with a case in its test (`tests/scripts/check_third_party_notices_test.sh`).
+
 ## Consume
 
 Add the repository's root at a release tag cut from `main` (do not track floating branch tips such as `main`). [docs/BUILD.md](docs/BUILD.md#inside-another-project) has the snippet and what a consumer needs (CMake, languages, Windows settings, the options it reads); inside another project its tests stay off.

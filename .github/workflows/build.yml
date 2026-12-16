@@ -24,6 +24,10 @@ jobs:
         run: |
           pipx install clang-format==23.1.5
           ./scripts/check_format.sh
+      - name: Third-party notices (CS023), and the canonical check's own test
+        run: |
+          python3 scripts/check_third_party_notices.py
+          ./tests/scripts/check_third_party_notices_test.sh
 
   # What a change needs built: docs alone build nothing (the format job still runs); a draft PR, or a PR that
   # changes nothing a platform could build differently (scripts, other workflows), builds on Linux alone; a push to main
