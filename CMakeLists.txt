@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(pp-cpp-common VERSION 1.12.0 LANGUAGES CXX)
+project(pp-cpp-common VERSION 1.13.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -99,6 +99,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/logger_emit_floor_test.cpp
     tests/logger_line_breaks_test.cpp
     tests/shareable_line_test.cpp
+    tests/startup_timing_test.cpp
     tests/metrics_registry_test.cpp
     tests/public_address_test.cpp
     tests/utilities_test.cpp
