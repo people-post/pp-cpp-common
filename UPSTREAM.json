@@ -1,0 +1,15 @@
+{
+  "googletest": {
+    "name": "GoogleTest",
+    "version": "1.14.0",
+    "tag": "v1.14.0",
+    "spdx": "BSD-3-Clause",
+    "shipped": false,
+    "fetched_in": [
+      "CMakeLists.txt",
+      "cmake/consumers/basic/CMakeLists.txt"
+    ],
+    "source": "https://github.com/google/googletest",
+    "use": "the tests, when no GTest::gtest target exists yet; the consumer check's own googletest"
+  }
+}

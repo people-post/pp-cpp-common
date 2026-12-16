@@ -27,6 +27,8 @@ pp-specs' frozen vectors, pinned in `cmake/PpPins.cmake`.
 ```bash
 cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure
 ./scripts/check_format.sh          # clang-format 23.1.5; --fix to format
+python3 scripts/check_third_party_notices.py      # THIRD_PARTY_NOTICES.md in step with UPSTREAM.json and the fetches
+./tests/scripts/check_third_party_notices_test.sh # that check's own test
 ```
 
 CI builds and tests on Linux, Windows and macOS, and builds `cmake/consumers/basic` (another project that adds this
@@ -38,6 +40,9 @@ one) with the tests off and on.
   cases, written with `PP_WRITE_EXT_AREA_VECTORS` (README) and brought to pp-specs first.
 - **`cmake/PpFetchPin.cmake` is copied byte for byte** into every repository that keeps pins, and their lint compares
   it to this one at their pin. A fix lands here first, with the `pp_fetch_pin` test (`tests/cmake/`).
+- **`scripts/check_third_party_notices.py` is the canonical notices check** (pp-specs cpp-source-layout CS023): every
+  pp repository copies it unchanged and runs it in its lint. Its docstring is the format of `UPSTREAM.json` and
+  `THIRD_PARTY_NOTICES.md`. A fix lands here first, with a case in `tests/scripts/check_third_party_notices_test.sh`.
 - **Every pp repository builds on this one, on every platform.** No POSIX-only names outside platform code (MSVC
   refuses `getpid`). Public headers may include `windows.h`: `pp::common` carries `NOMINMAX`, and its `ERROR` / `DEBUG`
   macros collide with enum names (see `Logger.h`).
