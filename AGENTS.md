@@ -20,6 +20,7 @@ pp-specs' frozen vectors, pinned in `cmake/PpPins.cmake`.
 
 - [README.md](README.md): what each part is for, the frozen vectors, pins and the release flow.
 - [docs/BUILD.md](docs/BUILD.md): building alone and inside another project, and the options it reads.
+- [docs/CODED_FAILURE.md](docs/CODED_FAILURE.md): how a layer's `CodedFailure` codes escalate through its parents.
 
 ## Build, test and checks
 
