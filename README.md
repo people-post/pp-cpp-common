@@ -4,7 +4,7 @@ Shared C++ foundation for People Post apps (`namespace pp`).
 
 ## Contents
 
-- Logging (`pp::logging`)
+- Logging (`pp::logging`), and **shareable lines** (`common/ShareableLine.h`, `common/Diag.h`, `common/Metrics.h`): `DiagLine` / `MetricsLine` write one `event=<name> k=v…` line to the always-on "Diag" / "Metrics" channel, for files a user may send. A line takes no free text: keys and words are compile-time `ShareWord`s, a runtime string only as one of a fixed list (`Pick`), an id only as 8 hex of a keyed hash (`Ref`: SipHash-2-4 under a key random per process and never written, so lines of one run can be joined and nothing else), a random id as its first 8 hex (`RandomId`), an error as `category.code` (`Fail`). The format is pinned by `tests/shareable_line_test.cpp`
 - `Module`, `Error` / `Roe`, `ResultOrError`
 - `WorkerPool`, `SequencedTaskRunner`
 - `Executor` (where tasks run: `ThreadExecutor`, `WorkerLaneExecutor`, `SequencedTaskRunner`) — libraries take the executors they run on from the app

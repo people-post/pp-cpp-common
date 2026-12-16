@@ -43,6 +43,10 @@ one) with the tests off and on.
 - **`scripts/check_third_party_notices.py` is the canonical notices check** (pp-specs cpp-source-layout CS023): every
   pp repository copies it unchanged and runs it in its lint. Its docstring is the format of `UPSTREAM.json` and
   `THIRD_PARTY_NOTICES.md`. A fix lands here first, with a case in `tests/scripts/check_third_party_notices_test.sh`.
+- **Shareable lines leave the device.** `ShareableLine` (`Diag.h`, `Metrics.h`) never gains a way to take free text or
+  a raw id, and its line format is pinned by `tests/shareable_line_test.cpp`: readers parse these files. The keyed
+  hash behind `Ref` (`src/internal/SipHash.h`, its key from `src/internal/OsRandom.h`) is private; nothing else uses
+  it. Choose between `ShareWord`s with plain `return`s, not a `?:` mixing a call and a literal (MSVC Release fails).
 - **Every pp repository builds on this one, on every platform.** No POSIX-only names outside platform code (MSVC
   refuses `getpid`). Public headers may include `windows.h`: `pp::common` carries `NOMINMAX`, and its `ERROR` / `DEBUG`
   macros collide with enum names (see `Logger.h`).

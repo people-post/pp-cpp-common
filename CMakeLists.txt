@@ -14,6 +14,7 @@ add_library(pp_common STATIC
   src/CivilTime.cpp
   src/ExtArea.cpp
   src/Logger.cpp
+  src/ShareableLine.cpp
   src/Module.cpp
   src/ManualExecutor.cpp
   src/SequencedTaskRunner.cpp
@@ -97,6 +98,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/serial_executor_test.cpp
     tests/logger_emit_floor_test.cpp
     tests/logger_line_breaks_test.cpp
+    tests/shareable_line_test.cpp
     tests/metrics_registry_test.cpp
     tests/public_address_test.cpp
     tests/utilities_test.cpp
@@ -112,6 +114,8 @@ if(PP_COMMON_BUILD_TESTS)
     tests/ui_mailbox_thread_test.cpp)
   # The frozen extension-area vectors, in pp-specs (tests/ext_area_test.cpp; PP_WRITE_EXT_AREA_VECTORS=<path> writes a
   # fresh file, for a pp-specs pull request).
+  # The repository's private headers (src/internal/), for the tests of what they hold.
+  target_include_directories(pp_common_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_compile_definitions(pp_common_test PRIVATE
     PP_EXT_AREA_VECTORS_PATH="${PP_SPECS_VECTORS_DIR}/ext_area_vectors.json")
   target_link_libraries(pp_common_test PRIVATE
