@@ -99,6 +99,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/logger_emit_floor_test.cpp
     tests/logger_line_breaks_test.cpp
     tests/shareable_line_test.cpp
+    tests/startup_timing_test.cpp
     tests/metrics_registry_test.cpp
     tests/public_address_test.cpp
     tests/utilities_test.cpp
