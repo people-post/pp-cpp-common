@@ -24,7 +24,13 @@ namespace pp::logging {
 /** How many characters of an id a log keeps: enough to follow one party through one log, not enough to name it. */
 inline constexpr size_t kLogIdChars = 8;
 
-/** An account, device or peer id as a log line carries it: its first kLogIdChars characters. */
+/**
+ * An account, device or peer id as a log line carries it: the first kLogIdChars characters that tell ids apart. A
+ * prefix every id of a kind shares is kept whole and not counted, since it tells nothing of which one:
+ *   - a kind word and a colon (`relay:`, `blob:`: 1 to 16 lowercase letters, digits or '-', the first a letter);
+ *   - a libp2p peer id's key-type prefix in base58 (`12D3KooW` Ed25519, `16Uiu2HA` secp256k1, `Qm` SHA-256).
+ * So `kind:0123456789` reads `kind:01234567`, and two peers apart in their ninth character read apart.
+ */
 std::string LogId(std::string_view id);
 
 /**
