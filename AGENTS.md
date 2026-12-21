@@ -64,4 +64,5 @@ one) with the tests off and on.
 | Change what a consumer sees | `CMakeLists.txt`, [docs/BUILD.md](docs/BUILD.md), `cmake/consumers/basic` |
 | New extension-area cases | `tests/ext_area_test.cpp`, then pp-specs `vectors/` |
 | Change the fuzz helper | `cmake/PpFuzz.cmake`, `cmake/PpFuzzRun.cmake`, `src/fuzz/ReplayMain.cpp`, [docs/FUZZ.md](docs/FUZZ.md) |
+| Change what a log may carry | `common/LogText.h`, `scripts/check_log_text.py` (and its `--self-test` cases) |
 | Release | README, "Consume": version bump last, tag the green merge commit |

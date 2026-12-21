@@ -18,6 +18,7 @@ add_library(pp_common STATIC
   src/CivilTime.cpp
   src/ExtArea.cpp
   src/Logger.cpp
+  src/LogText.cpp
   src/ShareableLine.cpp
   src/Module.cpp
   src/ManualExecutor.cpp
@@ -102,6 +103,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/serial_executor_test.cpp
     tests/logger_emit_floor_test.cpp
     tests/logger_line_breaks_test.cpp
+    tests/log_text_test.cpp
     tests/shareable_line_test.cpp
     tests/startup_timing_test.cpp
     tests/metrics_registry_test.cpp
@@ -148,6 +150,10 @@ if(PP_COMMON_BUILD_TESTS)
     SOURCES tests/fuzz/ext_entries_fuzz.cpp
     LINK pp_common
     SEEDS tests/fuzz/ext_area)
+  pp_fuzz_target(pp_common_fuzz_log_address
+    SOURCES tests/fuzz/log_address_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/log_address)
   pp_fuzz_target(pp_common_fuzz_binary_pack
     SOURCES tests/fuzz/binary_pack_fuzz.cpp
     LINK pp_common
