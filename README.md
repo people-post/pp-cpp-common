@@ -55,6 +55,16 @@ every pp repository copies it unchanged and runs it in its lint. A repository li
 the folders under `third_party/`, `vendor/` and `extern/`, and to every third-party `FetchContent_Declare`. A fix lands
 here first, with a case in its test (`tests/scripts/check_third_party_notices_test.sh`).
 
+### Fuzz targets (`cmake/PpFuzz.cmake`)
+
+[`cmake/PpFuzz.cmake`](cmake/PpFuzz.cmake) defines `pp_fuzz_target()`, the one helper every pp repository builds its
+fuzz targets with ([pp-specs cpp-source-layout CS027](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/README.md#15-bytes-from-outside)):
+libFuzzer under clang with `-DPP_FUZZ=ON`, a replay of the seeds in every other build. Including this repository
+defines it. [docs/FUZZ.md](docs/FUZZ.md) has how a target is written, the two builds, the scheduled search, and what
+makes a pull request's run repeat (and where that stops). This repository's own targets are in `tests/fuzz/`: JSON
+(`valueFromJsonString`, `TryParseObject`), the extension area (`Decode` / `DecodeAt`, `DecodeEntries`), and the binary
+wire archive.
+
 ## Consume
 
 Add the repository's root at a release tag cut from `main` (do not track floating branch tips such as `main`). [docs/BUILD.md](docs/BUILD.md#inside-another-project) has the snippet and what a consumer needs (CMake, languages, Windows settings, the options it reads); inside another project its tests stay off.
