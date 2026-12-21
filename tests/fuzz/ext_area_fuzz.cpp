@@ -24,7 +24,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     }
     return 0;
   }
-  if (offset > size || at->Encode() != std::vector<uint8_t>(input.begin(), input.begin() + static_cast<std::ptrdiff_t>(offset))) {
+  if (offset > size ||
+      at->Encode() != std::vector<uint8_t>(input.begin(), input.begin() + static_cast<std::ptrdiff_t>(offset))) {
     std::abort();
   }
   return 0;
