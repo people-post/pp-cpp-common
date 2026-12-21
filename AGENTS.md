@@ -21,6 +21,7 @@ pp-specs' frozen vectors, pinned in `cmake/PpPins.cmake`.
 - [README.md](README.md): what each part is for, the frozen vectors, pins and the release flow.
 - [docs/BUILD.md](docs/BUILD.md): building alone and inside another project, and the options it reads.
 - [docs/CODED_FAILURE.md](docs/CODED_FAILURE.md): how a layer's `CodedFailure` codes escalate through its parents.
+- [docs/FUZZ.md](docs/FUZZ.md): fuzz targets (`pp_fuzz_target`), the fuzz and replay builds, and what makes a run repeat.
 
 ## Build, test and checks
 
@@ -62,4 +63,6 @@ one) with the tests off and on.
 | Change the pin mechanism | `cmake/PpFetchPin.cmake`, `tests/cmake/pp_fetch_pin_test.cmake` |
 | Change what a consumer sees | `CMakeLists.txt`, [docs/BUILD.md](docs/BUILD.md), `cmake/consumers/basic` |
 | New extension-area cases | `tests/ext_area_test.cpp`, then pp-specs `vectors/` |
+| Change the fuzz helper | `cmake/PpFuzz.cmake`, `cmake/PpFuzzRun.cmake`, `src/fuzz/ReplayMain.cpp`, [docs/FUZZ.md](docs/FUZZ.md) |
+| Change what a log may carry | `common/LogText.h`, `scripts/check_log_text.py` (and its `--self-test` cases) |
 | Release | README, "Consume": version bump last, tag the green merge commit |

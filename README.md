@@ -5,6 +5,7 @@ Shared C++ foundation for People Post apps (`namespace pp`).
 ## Contents
 
 - Logging (`pp::logging`), and **shareable lines** (`common/ShareableLine.h`, `common/Diag.h`, `common/Metrics.h`): `DiagLine` / `MetricsLine` write one `event=<name> k=v…` line to the always-on "Diag" / "Metrics" channel, for files a user may send. A line takes no free text: keys and words are compile-time `ShareWord`s, a runtime string only as one of a fixed list (`Pick`), an id only as 8 hex of a keyed hash (`Ref`: SipHash-2-4 under a key random per process and never written, so lines of one run can be joined and nothing else), a random id as its first 8 hex (`RandomId`), an error as `category.code` (`Fail`). The format is pinned by `tests/shareable_line_test.cpp`
+- **What a log line may say about a person** (`common/LogText.h`, `pp::logging`; [pp-specs cpp-source-layout CS029, CS031](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/README.md#17-logs)): `LogId` keeps an account, device or peer id's first 8 characters; `LogAddress` (text or multiaddr) and `LogIpv4` / `LogIpv6` (bytes) write an address by its kind: whole when the caller says it is published or it is local, otherwise IPv4's three octets or IPv6's first 48 bits with the port; a host name not published reads `unresolved`, and a multiaddr's ids are shortened
 - Startup timing (`common/StartupTiming.h`, `pp::logging`): `StartupMark` and `StartupPhase` write `[startup] +<ms> ms mark=…` / `phase=… duration_ms=…` on the "startup" channel; `EnableStartupTimingLogs` lets them through at INFO
 - `Module`, `Error` / `Roe`, `ResultOrError`
 - `WorkerPool`, `SequencedTaskRunner`
@@ -54,6 +55,23 @@ every pp repository copies it unchanged and runs it in its lint. A repository li
 (the format is the script's docstring), and the check holds the notices to that list, to the licence files' text, to
 the folders under `third_party/`, `vendor/` and `extern/`, and to every third-party `FetchContent_Declare`. A fix lands
 here first, with a case in its test (`tests/scripts/check_third_party_notices_test.sh`).
+
+### Fuzz targets (`cmake/PpFuzz.cmake`)
+
+[`cmake/PpFuzz.cmake`](cmake/PpFuzz.cmake) defines `pp_fuzz_target()`, the one helper every pp repository builds its
+fuzz targets with ([pp-specs cpp-source-layout CS027](https://github.com/people-post/pp-specs/blob/main/programs/cpp-source-layout/README.md#15-bytes-from-outside)):
+libFuzzer under clang with `-DPP_FUZZ=ON`, a replay of the seeds in every other build. Including this repository
+defines it. [docs/FUZZ.md](docs/FUZZ.md) has how a target is written, the two builds, the scheduled search, and what
+makes a pull request's run repeat (and where that stops). This repository's own targets are in `tests/fuzz/`: JSON
+(`valueFromJsonString`, `TryParseObject`), the extension area (`Decode` / `DecodeAt`, `DecodeEntries`), the binary
+wire archive, and `LogAddress`.
+
+### Log lines (`scripts/check_log_text.py`)
+
+[`scripts/check_log_text.py`](scripts/check_log_text.py) is the canonical lint line of CS029 and CS031: it fails on a
+stream log statement that writes an id or an address without `LogId` / `LogAddress` / `LogIpv4` / `LogIpv6`. Every pp
+repository copies it unchanged; `--report` lists the lines and passes (the survey before a repository turns it on), and
+`--self-test` checks its reading. A fix lands here first, with a case in its self-test.
 
 ## Consume
 

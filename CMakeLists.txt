@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(pp-cpp-common VERSION 1.13.0 LANGUAGES CXX)
+project(pp-cpp-common VERSION 1.14.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,11 +9,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # (pp-specs cpp-source-layout CS014).
 option(PP_COMMON_BUILD_TESTS "Build pp-cpp-common unit tests" ${PROJECT_IS_TOP_LEVEL})
 
+# pp_fuzz_target(), for every repository's fuzz targets (pp-specs cpp-source-layout CS027): defined here for whatever
+# project adds this one, whether its tests are on or not.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpFuzz.cmake")
+
 add_library(pp_common STATIC
   src/AtomicFileWrite.cpp
   src/CivilTime.cpp
   src/ExtArea.cpp
   src/Logger.cpp
+  src/LogText.cpp
   src/ShareableLine.cpp
   src/Module.cpp
   src/ManualExecutor.cpp
@@ -98,6 +103,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/serial_executor_test.cpp
     tests/logger_emit_floor_test.cpp
     tests/logger_line_breaks_test.cpp
+    tests/log_text_test.cpp
     tests/shareable_line_test.cpp
     tests/startup_timing_test.cpp
     tests/metrics_registry_test.cpp
@@ -125,6 +131,33 @@ if(PP_COMMON_BUILD_TESTS)
     GTest::gtest_main)
   include(GoogleTest)
   gtest_discover_tests(pp_common_test)
+
+  # Fuzz targets of this repository's decoders of outside bytes (CS027; cmake/PpFuzz.cmake). Seeds: tests/fuzz/<kind>/,
+  # from the tests and pp-specs' vectors (tests/fuzz/README.md).
+  pp_fuzz_target(pp_common_fuzz_json_value
+    SOURCES tests/fuzz/json_value_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/json)
+  pp_fuzz_target(pp_common_fuzz_json_object
+    SOURCES tests/fuzz/json_object_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/json)
+  pp_fuzz_target(pp_common_fuzz_ext_area
+    SOURCES tests/fuzz/ext_area_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/ext_area)
+  pp_fuzz_target(pp_common_fuzz_ext_entries
+    SOURCES tests/fuzz/ext_entries_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/ext_area)
+  pp_fuzz_target(pp_common_fuzz_log_address
+    SOURCES tests/fuzz/log_address_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/log_address)
+  pp_fuzz_target(pp_common_fuzz_binary_pack
+    SOURCES tests/fuzz/binary_pack_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/binary_pack)
 
   # cmake/PpFetchPin.cmake, the canonical copy of the pin mechanism, against local git repositories.
   add_test(NAME pp_fetch_pin

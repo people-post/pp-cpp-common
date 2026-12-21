@@ -1,0 +1,439 @@
+#include "common/LogText.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdio>
+#include <optional>
+#include <vector>
+
+namespace pp::logging {
+
+namespace {
+
+constexpr std::string_view kUnresolved = "unresolved";
+
+bool IsDigit(char c) {
+  return c >= '0' && c <= '9';
+}
+
+int HexValue(char c) {
+  if (IsDigit(c)) {
+    return c - '0';
+  }
+  if (c >= 'a' && c <= 'f') {
+    return c - 'a' + 10;
+  }
+  if (c >= 'A' && c <= 'F') {
+    return c - 'A' + 10;
+  }
+  return -1;
+}
+
+/** One to five digits: a port as text. */
+bool IsPort(std::string_view text) {
+  return !text.empty() && text.size() <= 5 && std::all_of(text.begin(), text.end(), IsDigit);
+}
+
+std::optional<uint32_t> ParseIpv4(std::string_view text) {
+  uint32_t addr = 0;
+  size_t at = 0;
+  for (int part = 0; part < 4; ++part) {
+    if (part > 0) {
+      if (at >= text.size() || text[at] != '.') {
+        return std::nullopt;
+      }
+      ++at;
+    }
+    const size_t start = at;
+    uint32_t octet = 0;
+    while (at < text.size() && IsDigit(text[at]) && at - start < 3) {
+      octet = octet * 10 + static_cast<uint32_t>(text[at] - '0');
+      ++at;
+    }
+    if (at == start || octet > 255) {
+      return std::nullopt;
+    }
+    addr = (addr << 8) | octet;
+  }
+  if (at != text.size()) {
+    return std::nullopt;
+  }
+  return addr;
+}
+
+/** Groups of one side of an IPv6 address (no "::" in it); the last part may be a dotted IPv4 address. */
+bool ParseIpv6Groups(std::string_view side, bool ipv4_tail, std::vector<uint16_t>& groups) {
+  if (side.empty()) {
+    return true;
+  }
+  size_t at = 0;
+  while (true) {
+    const size_t colon = side.find(':', at);
+    const std::string_view part =
+        side.substr(at, colon == std::string_view::npos ? std::string_view::npos : colon - at);
+    if (colon == std::string_view::npos && ipv4_tail && part.find('.') != std::string_view::npos) {
+      const auto v4 = ParseIpv4(part);
+      if (!v4) {
+        return false;
+      }
+      groups.push_back(static_cast<uint16_t>(*v4 >> 16));
+      groups.push_back(static_cast<uint16_t>(*v4 & 0xffff));
+      return true;
+    }
+    if (part.empty() || part.size() > 4) {
+      return false;
+    }
+    uint16_t group = 0;
+    for (const char c : part) {
+      const int digit = HexValue(c);
+      if (digit < 0) {
+        return false;
+      }
+      group = static_cast<uint16_t>((group << 4) | digit);
+    }
+    groups.push_back(group);
+    if (colon == std::string_view::npos) {
+      return true;
+    }
+    at = colon + 1;
+  }
+}
+
+std::optional<std::array<uint8_t, 16>> ParseIpv6(std::string_view text) {
+  if (text.empty()) {
+    return std::nullopt;
+  }
+  std::vector<uint16_t> head;
+  std::vector<uint16_t> tail;
+  const size_t gap = text.find("::");
+  if (gap == std::string_view::npos) {
+    if (!ParseIpv6Groups(text, true, head) || head.size() != 8) {
+      return std::nullopt;
+    }
+  } else {
+    if (text.find("::", gap + 1) != std::string_view::npos || !ParseIpv6Groups(text.substr(0, gap), false, head) ||
+        !ParseIpv6Groups(text.substr(gap + 2), true, tail) || head.size() + tail.size() > 7) {
+      return std::nullopt;
+    }
+  }
+  std::array<uint16_t, 8> groups{};
+  std::copy(head.begin(), head.end(), groups.begin());
+  std::copy(tail.begin(), tail.end(), groups.end() - static_cast<std::ptrdiff_t>(tail.size()));
+  std::array<uint8_t, 16> addr{};
+  for (size_t i = 0; i < 8; ++i) {
+    addr[2 * i] = static_cast<uint8_t>(groups[i] >> 8);
+    addr[2 * i + 1] = static_cast<uint8_t>(groups[i] & 0xff);
+  }
+  return addr;
+}
+
+bool IsLocalIpv4(uint32_t addr) {
+  return (addr >> 24) == 10                   // 10.0.0.0/8
+         || (addr >> 20) == 0xac1             // 172.16.0.0/12
+         || (addr >> 16) == 0xc0a8            // 192.168.0.0/16
+         || (addr & 0xffc00000) == 0x64400000 // 100.64.0.0/10, carrier NAT
+         || (addr >> 16) == 0xa9fe            // 169.254.0.0/16, link-local
+         || (addr >> 24) == 127               // loopback
+         || (addr >> 28) == 0xe               // 224.0.0.0/4, multicast
+         || (addr >> 24) == 0                 // 0.0.0.0/8, unspecified
+         || addr == 0xffffffff;               // limited broadcast
+}
+
+bool IsMappedIpv4(std::span<const uint8_t, 16> addr) {
+  return std::all_of(addr.begin(), addr.begin() + 10, [](uint8_t b) { return b == 0; }) && addr[10] == 0xff &&
+         addr[11] == 0xff;
+}
+
+uint32_t MappedIpv4(std::span<const uint8_t, 16> addr) {
+  return (uint32_t{addr[12]} << 24) | (uint32_t{addr[13]} << 16) | (uint32_t{addr[14]} << 8) | uint32_t{addr[15]};
+}
+
+bool IsLocalIpv6(std::span<const uint8_t, 16> addr) {
+  const bool zero_to_15 = std::all_of(addr.begin(), addr.begin() + 15, [](uint8_t b) { return b == 0; });
+  return (zero_to_15 && addr[15] <= 1)                    // :: and ::1
+         || (addr[0] == 0xfe && (addr[1] & 0xc0) == 0x80) // fe80::/10, link-local
+         || (addr[0] & 0xfe) == 0xfc                      // fc00::/7, unique local
+         || addr[0] == 0xff;                              // ff00::/8, multicast
+}
+
+std::string Ipv4Text(uint32_t addr, bool whole) {
+  char text[16];
+  if (whole) {
+    std::snprintf(text, sizeof text, "%u.%u.%u.%u", addr >> 24, (addr >> 16) & 0xff, (addr >> 8) & 0xff, addr & 0xff);
+  } else {
+    std::snprintf(text, sizeof text, "%u.%u.%u.x", addr >> 24, (addr >> 16) & 0xff, (addr >> 8) & 0xff);
+  }
+  return text;
+}
+
+uint16_t Group(std::span<const uint8_t, 16> addr, size_t i) {
+  return static_cast<uint16_t>((addr[2 * i] << 8) | addr[2 * i + 1]);
+}
+
+/** RFC 5952 text: lower-case hex, the longest run of two or more zero groups as "::". */
+std::string Ipv6WholeText(std::span<const uint8_t, 16> addr) {
+  size_t best_at = 8;
+  size_t best_len = 1;
+  for (size_t i = 0; i < 8;) {
+    size_t j = i;
+    while (j < 8 && Group(addr, j) == 0) {
+      ++j;
+    }
+    if (j - i > best_len) {
+      best_at = i;
+      best_len = j - i;
+    }
+    i = j == i ? i + 1 : j;
+  }
+  std::string text;
+  char group[8];
+  for (size_t i = 0; i < 8; ++i) {
+    if (i == best_at) {
+      text += "::";
+      i += best_len - 1;
+      continue;
+    }
+    if (!text.empty() && text.back() != ':') {
+      text += ':';
+    }
+    std::snprintf(group, sizeof group, "%x", static_cast<unsigned>(Group(addr, i)));
+    text += group;
+  }
+  return text;
+}
+
+/** An address that is no local one and not published, by the rule: its network part. */
+std::string Ipv6ShortText(std::span<const uint8_t, 16> addr) {
+  if (IsMappedIpv4(addr)) {
+    return "::ffff:" + Ipv4Text(MappedIpv4(addr), false);
+  }
+  char text[40];
+  std::snprintf(text, sizeof text, "%x:%x:%x:x:x:x:x:x", static_cast<unsigned>(Group(addr, 0)),
+                static_cast<unsigned>(Group(addr, 1)), static_cast<unsigned>(Group(addr, 2)));
+  return text;
+}
+
+bool Ipv6IsWhole(std::span<const uint8_t, 16> addr, Published published) {
+  if (published == Published::kYes) {
+    return true;
+  }
+  return IsMappedIpv4(addr) ? IsLocalIpv4(MappedIpv4(addr)) : IsLocalIpv6(addr);
+}
+
+std::string WithPort(std::string host, std::string_view port, bool bracket) {
+  if (port.empty()) {
+    return host;
+  }
+  if (bracket) {
+    host = "[" + host + "]";
+  }
+  host += ':';
+  host += port;
+  return host;
+}
+
+std::string Unresolved(std::string_view port) {
+  return WithPort(std::string(kUnresolved), port, false);
+}
+
+/** IPv6 text (`inner` may hold a %zone), not published. */
+std::string Ipv6TextAddress(std::string_view inner, std::string_view port) {
+  const std::string_view addr_text = inner.substr(0, inner.find('%'));
+  const auto addr = ParseIpv6(addr_text);
+  if (!addr) {
+    return Unresolved(port);
+  }
+  if (Ipv6IsWhole(*addr, Published::kNo)) {
+    return WithPort(std::string(inner), port, true);
+  }
+  return WithPort(Ipv6ShortText(*addr), port, true);
+}
+
+enum class Part : uint8_t { kName, kIp4, kIp6, kHost, kId, kValue, kPath, kUnknown };
+
+/** What follows a multiaddr protocol's name. */
+Part PartOf(std::string_view name) {
+  static constexpr std::string_view kNames[] = {"tcp", "udp", "sctp", "dccp", "ip6zone", "ipcidr"};
+  if (name == "ip4") {
+    return Part::kIp4;
+  }
+  if (name == "ip6") {
+    return Part::kIp6;
+  }
+  if (name == "dns" || name == "dns4" || name == "dns6" || name == "dnsaddr" || name == "sni" || name == "onion" ||
+      name == "onion3" || name == "garlic64" || name == "garlic32") {
+    return Part::kHost;
+  }
+  if (name == "p2p" || name == "ipfs" || name == "certhash") {
+    return Part::kId;
+  }
+  if (name == "unix" || name == "http-path" || name == "memory") {
+    return Part::kPath;
+  }
+  for (const auto value_name : kNames) {
+    if (name == value_name) {
+      return Part::kValue;
+    }
+  }
+  static constexpr std::string_view kBare[] = {"quic",
+                                               "quic-v1",
+                                               "webtransport",
+                                               "p2p-circuit",
+                                               "ws",
+                                               "wss",
+                                               "tls",
+                                               "http",
+                                               "https",
+                                               "webrtc",
+                                               "webrtc-direct",
+                                               "noise",
+                                               "yamux",
+                                               "mplex",
+                                               "utp",
+                                               "udt",
+                                               "p2p-webrtc-star",
+                                               "p2p-webrtc-direct",
+                                               "p2p-websocket-star",
+                                               "plaintextv2",
+                                               "x-parity-webrtc-direct"};
+  for (const auto bare : kBare) {
+    if (name == bare) {
+      return Part::kName;
+    }
+  }
+  return Part::kUnknown;
+}
+
+std::string Multiaddr(std::string_view text, Published published) {
+  std::vector<std::string_view> parts;
+  for (size_t at = 1; at <= text.size();) {
+    const size_t slash = std::min(text.find('/', at), text.size());
+    parts.push_back(text.substr(at, slash - at));
+    at = slash + 1;
+  }
+  const bool whole = published == Published::kYes;
+  std::string out;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    const std::string_view name = parts[i];
+    Part part = PartOf(name);
+    if (part == Part::kUnknown) {
+      if (!whole) {
+        out += "/...";
+        return out;
+      }
+      part = Part::kName;
+    }
+    out += '/';
+    out += name;
+    if (part == Part::kName || i + 1 >= parts.size()) {
+      continue;
+    }
+    const std::string_view value = parts[++i];
+    out += '/';
+    switch (part) {
+      case Part::kIp4:
+        if (const auto addr = ParseIpv4(value)) {
+          out += whole ? std::string(value) : Ipv4Text(*addr, IsLocalIpv4(*addr));
+        } else {
+          out += whole ? std::string(value) : std::string(kUnresolved);
+        }
+        break;
+      case Part::kIp6:
+        if (const auto addr = ParseIpv6(value)) {
+          out += Ipv6IsWhole(*addr, published) ? std::string(value) : Ipv6ShortText(*addr);
+        } else {
+          out += whole ? std::string(value) : std::string(kUnresolved);
+        }
+        break;
+      case Part::kHost:
+        out += whole ? std::string(value) : std::string(kUnresolved);
+        break;
+      case Part::kId:
+        out += LogId(value);
+        break;
+      case Part::kPath:
+        // The rest of the text is the path.
+        if (!whole) {
+          out += "...";
+          return out;
+        }
+        out += text.substr(static_cast<size_t>(value.data() - text.data()));
+        return out;
+      case Part::kValue:
+        out += value;
+        break;
+      case Part::kName:
+      case Part::kUnknown:
+        break;
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+std::string LogId(std::string_view id) {
+  return std::string(id.substr(0, kLogIdChars));
+}
+
+std::string LogAddress(std::string_view address, Published published) {
+  if (address.empty()) {
+    return {};
+  }
+  if (address.front() == '/') {
+    return Multiaddr(address, published);
+  }
+  if (published == Published::kYes) {
+    return std::string(address);
+  }
+  if (address.front() == '[') {
+    const size_t close = address.find(']');
+    if (close == std::string_view::npos) {
+      return Unresolved({});
+    }
+    const std::string_view rest = address.substr(close + 1);
+    std::string_view port;
+    if (!rest.empty()) {
+      if (rest.front() != ':' || !IsPort(rest.substr(1))) {
+        return Unresolved({});
+      }
+      port = rest.substr(1);
+    }
+    return Ipv6TextAddress(address.substr(1, close - 1), port);
+  }
+  const size_t colons = static_cast<size_t>(std::count(address.begin(), address.end(), ':'));
+  if (colons >= 2) {
+    return Ipv6TextAddress(address, {});
+  }
+  std::string_view host = address;
+  std::string_view port;
+  if (colons == 1) {
+    const size_t colon = address.find(':');
+    if (!IsPort(address.substr(colon + 1))) {
+      return Unresolved({});
+    }
+    host = address.substr(0, colon);
+    port = address.substr(colon + 1);
+  }
+  if (const auto addr = ParseIpv4(host)) {
+    return WithPort(Ipv4Text(*addr, IsLocalIpv4(*addr)), port, false);
+  }
+  return Unresolved(port);
+}
+
+std::string LogIpv4(uint32_t host_order_addr, uint16_t port, Published published) {
+  const bool whole = published == Published::kYes || IsLocalIpv4(host_order_addr);
+  const std::string port_text = port == 0 ? std::string() : std::to_string(port);
+  return WithPort(Ipv4Text(host_order_addr, whole), port_text, false);
+}
+
+std::string LogIpv6(std::span<const uint8_t, 16> addr, uint16_t port, Published published) {
+  std::string text = Ipv6IsWhole(addr, published) ? Ipv6WholeText(addr) : Ipv6ShortText(addr);
+  if (port == 0) {
+    return text;
+  }
+  return WithPort(std::move(text), std::to_string(port), true);
+}
+
+} // namespace pp::logging
