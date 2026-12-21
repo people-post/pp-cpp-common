@@ -371,10 +371,35 @@ std::string Multiaddr(std::string_view text, Published published) {
   return out;
 }
 
+/** The libp2p peer ids' base58 key-type prefixes: the same for every id of that key type. */
+constexpr std::string_view kPeerIdPrefixes[] = {"12D3KooW", "16Uiu2HA", "Qm"};
+
+/** How long `id`'s shared kind prefix is (LogId): a kind word and its colon, or a peer id's key-type prefix; else 0. */
+size_t KindPrefixLength(std::string_view id) {
+  constexpr size_t kMaxKindWord = 16;
+  if (!id.empty() && id.front() >= 'a' && id.front() <= 'z') {
+    for (size_t at = 1; at < id.size() && at <= kMaxKindWord; ++at) {
+      const char c = id[at];
+      if (c == ':') {
+        return at + 1;
+      }
+      if (!((c >= 'a' && c <= 'z') || IsDigit(c) || c == '-')) {
+        break;
+      }
+    }
+  }
+  for (const std::string_view prefix : kPeerIdPrefixes) {
+    if (id.size() > prefix.size() && id.substr(0, prefix.size()) == prefix) {
+      return prefix.size();
+    }
+  }
+  return 0;
+}
+
 } // namespace
 
 std::string LogId(std::string_view id) {
-  return std::string(id.substr(0, kLogIdChars));
+  return std::string(id.substr(0, KindPrefixLength(id) + kLogIdChars));
 }
 
 std::string LogAddress(std::string_view address, Published published) {

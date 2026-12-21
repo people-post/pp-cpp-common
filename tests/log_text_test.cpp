@@ -16,10 +16,31 @@ using pp::logging::LogIpv6;
 using pp::logging::Published;
 
 TEST(LogTextTest, AnIdKeepsItsFirstEightCharacters) {
-  EXPECT_EQ(LogId("QmdyKbzCabcdefghijklmnop"), "QmdyKbzC");
   EXPECT_EQ(LogId("0123456789abcdef"), "01234567");
+  EXPECT_EQ(LogId("ABCDEFGHIJ"), "ABCDEFGH");
   EXPECT_EQ(LogId("short"), "short");
   EXPECT_EQ(LogId(""), "");
+}
+
+TEST(LogTextTest, AnIdsKindPrefixIsKeptAndNotCounted) {
+  EXPECT_EQ(LogId("account:0123456789abcdef"), "account:01234567");
+  EXPECT_EQ(LogId("relay:abcdefghijk"), "relay:abcdefgh");
+  EXPECT_EQ(LogId("pp-node-1:abcdefghijk"), "pp-node-1:abcdefgh");
+  EXPECT_EQ(LogId("12D3KooWQYhTNQdmr3ArTeUHRYzFg94BKyTkoWBDWez9kSCVe2Xo"), "12D3KooWQYhTNQdm");
+  EXPECT_EQ(LogId("16Uiu2HAmPLe7Mzm8TsYUubgCAW1aJoeFScxrLj8ppHFivPo97bUZ"), "16Uiu2HAmPLe7Mzm");
+  EXPECT_EQ(LogId("QmdyKbzCabcdefghijklmnop"), "QmdyKbzCab");
+  EXPECT_EQ(LogId("account:01234567X"), LogId("account:01234567Y")) << "only 8 after the kind are kept";
+  EXPECT_NE(LogId("account:0123456789"), LogId("account:1123456789")) << "apart in the first after the kind";
+  EXPECT_EQ(LogId("account:"), "account:") << "a kind with nothing after it";
+  EXPECT_EQ(LogId("12D3KooW"), "12D3KooW") << "a bare prefix is the id itself";
+}
+
+TEST(LogTextTest, TextThatIsNoKindWordCountsFromItsStart) {
+  EXPECT_EQ(LogId("Account:0123456789"), "Account:") << "a kind word is lowercase";
+  EXPECT_EQ(LogId("1kind:0123456789"), "1kind:01") << "a kind word starts with a letter";
+  EXPECT_EQ(LogId("abcdefghijklmnopq:0123"), "abcdefgh") << "a kind word is at most 16 characters";
+  EXPECT_EQ(LogId("a b:0123456789"), "a b:0123");
+  EXPECT_EQ(LogId("Qx0123456789"), "Qx012345");
 }
 
 TEST(LogTextTest, AnIpv4AddressKeepsThreeOctetsAndItsPort) {
@@ -86,22 +107,22 @@ TEST(LogTextTest, AnIpv6TextThatDoesNotParseIsUnresolved) {
 
 TEST(LogTextTest, AMultiaddrShortensItsAddressAndItsIds) {
   EXPECT_EQ(LogAddress("/ip4/203.0.113.57/tcp/4001/p2p/QmdyKbzCabcdefghijklmnop"),
-            "/ip4/203.0.113.x/tcp/4001/p2p/QmdyKbzC");
+            "/ip4/203.0.113.x/tcp/4001/p2p/QmdyKbzCab");
   EXPECT_EQ(LogAddress("/ip4/192.168.1.2/udp/4001/quic-v1/p2p/12D3KooWAbcdefgh"),
-            "/ip4/192.168.1.2/udp/4001/quic-v1/p2p/12D3KooW");
+            "/ip4/192.168.1.2/udp/4001/quic-v1/p2p/12D3KooWAbcdefgh");
   EXPECT_EQ(LogAddress("/ip6/2001:db8:85a3::1/tcp/4001"), "/ip6/2001:db8:85a3:x:x:x:x:x/tcp/4001");
   EXPECT_EQ(LogAddress("/dns4/alice.example.net/tcp/443/wss/p2p/QmAbcdefghijk"),
-            "/dns4/unresolved/tcp/443/wss/p2p/QmAbcdef");
+            "/dns4/unresolved/tcp/443/wss/p2p/QmAbcdefgh");
   EXPECT_EQ(LogAddress("/ip4/198.51.100.7/tcp/4001/p2p/QmRelay1234567/p2p-circuit/p2p/QmTarget1234567"),
-            "/ip4/198.51.100.x/tcp/4001/p2p/QmRelay1/p2p-circuit/p2p/QmTarget");
+            "/ip4/198.51.100.x/tcp/4001/p2p/QmRelay123/p2p-circuit/p2p/QmTarget12");
 }
 
 TEST(LogTextTest, APublishedMultiaddrIsWholeButItsIds) {
   EXPECT_EQ(LogAddress("/ip4/50.18.237.202/tcp/4001/p2p/QmdyKbzCabcdefghijklmnop", Published::kYes),
-            "/ip4/50.18.237.202/tcp/4001/p2p/QmdyKbzC");
+            "/ip4/50.18.237.202/tcp/4001/p2p/QmdyKbzCab");
   EXPECT_EQ(LogAddress("/dns4/relay.example.org/tcp/443/wss", Published::kYes), "/dns4/relay.example.org/tcp/443/wss");
   EXPECT_EQ(LogAddress("/ip4/50.18.237.202/x-new/7/p2p/QmdyKbzCabcdef", Published::kYes),
-            "/ip4/50.18.237.202/x-new/7/p2p/QmdyKbzC");
+            "/ip4/50.18.237.202/x-new/7/p2p/QmdyKbzCab");
 }
 
 TEST(LogTextTest, AMultiaddrPartItDoesNotKnowEndsTheLine) {
