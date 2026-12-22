@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <optional>
@@ -371,6 +372,50 @@ std::string Multiaddr(std::string_view text, Published published) {
   return out;
 }
 
+/** Where a URL's `scheme://` ends (the index of its ':'), or npos: a scheme is a letter, then letters, digits, '+',
+ *  '-' or '.'. */
+size_t UrlSchemeEnd(std::string_view text) {
+  const size_t colon = text.find("://");
+  if (colon == std::string_view::npos || colon == 0 || !std::isalpha(static_cast<unsigned char>(text.front()))) {
+    return std::string_view::npos;
+  }
+  for (size_t i = 1; i < colon; ++i) {
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+    if (!std::isalnum(c) && c != '+' && c != '-' && c != '.') {
+      return std::string_view::npos;
+    }
+  }
+  return colon;
+}
+
+/** A URL: its scheme, and its authority by LogAddress's rules. A user part (`user:pass@`) is never written; the path,
+ *  query and fragment are written only when published, else read `/...`. */
+std::string Url(std::string_view text, size_t scheme_end, Published published) {
+  const std::string_view rest = text.substr(scheme_end + 3);
+  const size_t authority_end = std::min(rest.find_first_of("/?#"), rest.size());
+  std::string_view authority = rest.substr(0, authority_end);
+  if (const size_t at = authority.rfind('@'); at != std::string_view::npos) {
+    authority = authority.substr(at + 1);
+  }
+  std::string out(text.substr(0, scheme_end + 3));
+  if (published == Published::kYes) {
+    out += authority;
+    out += rest.substr(authority_end);
+    return out;
+  }
+  if (!authority.empty()) {
+    std::string host = LogAddress(authority, Published::kNo);
+    if (authority.front() == '[' && !host.empty() && host.front() != '[' && !host.starts_with(kUnresolved)) {
+      host = "[" + host + "]"; // a URL keeps an IPv6 host in brackets, port or not
+    }
+    out += host;
+  }
+  if (authority_end < rest.size()) {
+    out += "/...";
+  }
+  return out;
+}
+
 /** The libp2p peer ids' base58 key-type prefixes: the same for every id of that key type. */
 constexpr std::string_view kPeerIdPrefixes[] = {"12D3KooW", "16Uiu2HA", "Qm"};
 
@@ -408,6 +453,9 @@ std::string LogAddress(std::string_view address, Published published) {
   }
   if (address.front() == '/') {
     return Multiaddr(address, published);
+  }
+  if (const size_t scheme_end = UrlSchemeEnd(address); scheme_end != std::string_view::npos) {
+    return Url(address, scheme_end, published);
   }
   if (published == Published::kYes) {
     return std::string(address);

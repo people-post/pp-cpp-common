@@ -134,4 +134,30 @@ TEST(LogTextTest, AMultiaddrPartItDoesNotKnowEndsTheLine) {
   EXPECT_EQ(LogAddress("/ip4"), "/ip4");
 }
 
+TEST(LogTextTest, AUrlKeepsItsSchemeAndShortensItsAuthority) {
+  EXPECT_EQ(LogAddress("https://relay.example.org"), "https://unresolved");
+  EXPECT_EQ(LogAddress("https://relay.example.org:8443/api/relay/v1?token=abc"), "https://unresolved:8443/...");
+  EXPECT_EQ(LogAddress("http://203.0.113.57:18518/status"), "http://203.0.113.x:18518/...");
+  EXPECT_EQ(LogAddress("http://127.0.0.1:18518"), "http://127.0.0.1:18518");
+  EXPECT_EQ(LogAddress("http://192.168.1.20:8080/"), "http://192.168.1.20:8080/...");
+  EXPECT_EQ(LogAddress("https://[2001:db8:85a3::1]:443"), "https://[2001:db8:85a3:x:x:x:x:x]:443");
+  EXPECT_EQ(LogAddress("https://[fe80::1%eth0]"), "https://[fe80::1%eth0]");
+  EXPECT_EQ(LogAddress("https://[2001:db8:85a3::1]/x"), "https://[2001:db8:85a3:x:x:x:x:x]/...");
+  EXPECT_EQ(LogAddress("https://[not-v6]:443"), "https://unresolved:443");
+  EXPECT_EQ(LogAddress("wss://relay.example.org/ws"), "wss://unresolved/...");
+  EXPECT_EQ(LogAddress("https://"), "https://");
+}
+
+TEST(LogTextTest, APublishedUrlIsWholeButItsUserPart) {
+  EXPECT_EQ(LogAddress("https://relay.example.org/api", Published::kYes), "https://relay.example.org/api");
+  EXPECT_EQ(LogAddress("https://alice:secret@relay.example.org/api", Published::kYes), "https://relay.example.org/api");
+  EXPECT_EQ(LogAddress("https://alice:secret@203.0.113.57:443/"), "https://203.0.113.x:443/...");
+}
+
+TEST(LogTextTest, TextThatOnlyLooksLikeAUrlIsNotOne) {
+  EXPECT_EQ(LogAddress("1http://203.0.113.57"), "unresolved");
+  EXPECT_EQ(LogAddress("://203.0.113.57"), "unresolved");
+  EXPECT_EQ(LogAddress("relay.example.org:443"), "unresolved:443");
+}
+
 } // namespace

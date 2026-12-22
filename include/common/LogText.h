@@ -54,6 +54,8 @@ enum class Published : uint8_t { kNo, kYes };
  * without `:port`, `host`, `host:port`, and a multiaddr (`/ip4/…/tcp/…/p2p/…`), whose addresses go by the same rules
  * and whose ids (/p2p/, /ipfs/, /certhash/) are shortened as LogId shortens them, published or not. A multiaddr part it does not
  * know ends the line with `/...` unless the address is published.
+ * A URL (`scheme://authority/path`) keeps its scheme, and its authority goes by the same rules; a user part
+ * (`user:pass@`) is never written, published or not, and what follows the authority reads `/...` unless published.
  */
 std::string LogAddress(std::string_view address, Published published = Published::kNo);
 
