@@ -1,6 +1,7 @@
 // Fuzz target (pp-specs cpp-source-layout CS027): an address as text from outside (a peer's multiaddr, a server's
 // answer) through LogAddress (common/LogText.h), which every log line that names an address calls. Whatever the text,
-// an address not published never comes out longer than a bound of the input, and no id part comes out whole.
+// an address not published never comes out longer than a bound of the input, no id part comes out whole, and nothing
+// before an '@' in a URL comes out at all.
 
 #include "common/LogText.h"
 
@@ -23,6 +24,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     const auto port = static_cast<uint16_t>((data[0] << 8) | data[1]);
     const std::string held_apart = pp::logging::LogHostPort(text.substr(2), port);
     if (held_apart.size() > 4 * size + 32) {
+      std::abort();
+    }
+  }
+  {
+    // Whatever the bytes before an '@', a URL never writes them: its host alone (published), or `unresolved`.
+    const std::string url = "https://" + std::string(text) + "@h.example";
+    const std::string open = pp::logging::LogAddress(url, pp::logging::Published::kYes);
+    const std::string shut = pp::logging::LogAddress(url);
+    if ((open != "https://h.example" && !open.starts_with("https://unresolved")) ||
+        !shut.starts_with("https://unresolved")) {
       std::abort();
     }
   }

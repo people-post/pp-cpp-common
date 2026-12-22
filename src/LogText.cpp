@@ -388,19 +388,61 @@ size_t UrlSchemeEnd(std::string_view text) {
   return colon;
 }
 
-/** A URL: its scheme, and its authority by LogAddress's rules. A user part (`user:pass@`) is never written; the path,
- *  query and fragment are written only when published, else read `/...`. */
+/** Whether a URL's authority, its user part gone, reads as a host and an optional numeric port: a name of letters,
+ *  digits, '.', '-' and '_' (an IPv4 address among them), or an IPv6 address in brackets. */
+bool AuthorityReads(std::string_view authority) {
+  if (authority.empty()) {
+    return false;
+  }
+  if (authority.front() == '[') {
+    const size_t close = authority.find(']');
+    if (close == std::string_view::npos) {
+      return false;
+    }
+    const std::string_view after = authority.substr(close + 1);
+    if (!after.empty() && (after.front() != ':' || !IsPort(after.substr(1)))) {
+      return false;
+    }
+    const std::string_view inner = authority.substr(1, close - 1);
+    return ParseIpv6(inner.substr(0, inner.find('%'))).has_value();
+  }
+  const size_t colon = authority.find(':');
+  if (colon != std::string_view::npos && !IsPort(authority.substr(colon + 1))) {
+    return false;
+  }
+  const std::string_view host = authority.substr(0, colon);
+  return !host.empty() && std::all_of(host.begin(), host.end(), [](const char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_';
+  });
+}
+
+/**
+ * A URL: its scheme, and its authority by LogAddress's rules. Published or not, a user part (`user:pass@`) is never
+ * written, a query reads `?...` and a fragment nothing; a published URL keeps its host, port and path only when its
+ * authority reads as a host and a port. An '@' past the authority reads the whole as `unresolved`: the authority may be
+ * a user part cut short by a '/', '?' or '#' in it (`user:pa/ss@host`).
+ */
 std::string Url(std::string_view text, size_t scheme_end, Published published) {
   const std::string_view rest = text.substr(scheme_end + 3);
   const size_t authority_end = std::min(rest.find_first_of("/?#"), rest.size());
+  const std::string_view after = rest.substr(authority_end);
+  std::string out(text.substr(0, scheme_end + 3));
+  if (after.find('@') != std::string_view::npos) {
+    out += kUnresolved;
+    out += "/...";
+    return out;
+  }
   std::string_view authority = rest.substr(0, authority_end);
   if (const size_t at = authority.rfind('@'); at != std::string_view::npos) {
     authority = authority.substr(at + 1);
   }
-  std::string out(text.substr(0, scheme_end + 3));
-  if (published == Published::kYes) {
+  if (published == Published::kYes && AuthorityReads(authority)) {
+    const size_t query_at = std::min(after.find_first_of("?#"), after.size());
     out += authority;
-    out += rest.substr(authority_end);
+    out += after.substr(0, query_at);
+    if (query_at < after.size() && after[query_at] == '?') {
+      out += "?...";
+    }
     return out;
   }
   if (!authority.empty()) {
@@ -410,7 +452,7 @@ std::string Url(std::string_view text, size_t scheme_end, Published published) {
     }
     out += host;
   }
-  if (authority_end < rest.size()) {
+  if (!after.empty()) {
     out += "/...";
   }
   return out;

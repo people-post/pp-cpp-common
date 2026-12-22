@@ -149,10 +149,25 @@ TEST(LogTextTest, AUrlKeepsItsSchemeAndShortensItsAuthority) {
   EXPECT_EQ(LogAddress("https://"), "https://");
 }
 
-TEST(LogTextTest, APublishedUrlIsWholeButItsUserPart) {
+TEST(LogTextTest, APublishedUrlKeepsItsAddressButNotItsUserPartOrQuery) {
   EXPECT_EQ(LogAddress("https://relay.example.org/api", Published::kYes), "https://relay.example.org/api");
   EXPECT_EQ(LogAddress("https://alice:secret@relay.example.org/api", Published::kYes), "https://relay.example.org/api");
   EXPECT_EQ(LogAddress("https://alice:secret@203.0.113.57:443/"), "https://203.0.113.x:443/...");
+  EXPECT_EQ(LogAddress("https://relay.example.org/api?token=abc#part", Published::kYes),
+            "https://relay.example.org/api?...");
+  EXPECT_EQ(LogAddress("https://relay.example.org:8443#part", Published::kYes), "https://relay.example.org:8443");
+  EXPECT_EQ(LogAddress("https://[2001:db8::1]:443/x", Published::kYes), "https://[2001:db8::1]:443/x");
+}
+
+TEST(LogTextTest, AUserPartCutShortIsNeverWritten) {
+  // The password holds a '/': the authority reads `user:pa`, and the rest still holds the '@'.
+  EXPECT_EQ(LogAddress("https://user:pa/ss@relay.example.org/x", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://user:1234/ss@relay.example.org/x", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://user:12?ss@relay.example.org", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://user:pa/ss@relay.example.org/x"), "https://unresolved/...");
+  // An authority that is no host and port is not written whole, whatever the caller says.
+  EXPECT_EQ(LogAddress("https://user:pass/x", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://host name/x", Published::kYes), "https://unresolved/...");
 }
 
 TEST(LogTextTest, TextThatOnlyLooksLikeAUrlIsNotOne) {
