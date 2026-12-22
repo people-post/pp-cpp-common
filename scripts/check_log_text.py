@@ -16,7 +16,9 @@ device or peer id (`peer_id`, `accountId()`, `contact.id`, ...) and is not passe
 LogIpv6, fails. Counts and kinds (`peer_ids.size()`, `addr_count`, `endpoint_kind`) are free. A line the reading
 gets wrong carries `// log-text: <why>` anywhere in its statement.
 
-What it cannot see: text built earlier and logged as one variable, and log calls of other shapes. Review still asks.
+What it cannot see: text built earlier and logged as one variable, log calls of other shapes, and what an error's
+message holds (`<< error.message`): the place that makes an error writes its text by the same rules. Review still
+asks.
 """
 
 from __future__ import annotations

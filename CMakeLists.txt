@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(pp-cpp-common VERSION 1.14.1 LANGUAGES CXX)
+project(pp-cpp-common VERSION 1.15.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -154,6 +154,10 @@ if(PP_COMMON_BUILD_TESTS)
     SOURCES tests/fuzz/log_address_fuzz.cpp
     LINK pp_common
     SEEDS tests/fuzz/log_address)
+  pp_fuzz_target(pp_common_fuzz_log_outside_text
+    SOURCES tests/fuzz/log_outside_text_fuzz.cpp
+    LINK pp_common
+    SEEDS tests/fuzz/log_outside_text)
   pp_fuzz_target(pp_common_fuzz_binary_pack
     SOURCES tests/fuzz/binary_pack_fuzz.cpp
     LINK pp_common

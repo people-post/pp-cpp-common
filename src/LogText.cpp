@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace pp::logging {
@@ -15,6 +16,16 @@ constexpr std::string_view kUnresolved = "unresolved";
 
 bool IsDigit(char c) {
   return c >= '0' && c <= '9';
+}
+
+/** An ASCII letter, whatever the locale. */
+bool IsAsciiLetter(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/** An ASCII letter or digit, whatever the locale. */
+bool IsAsciiAlnum(char c) {
+  return IsAsciiLetter(c) || IsDigit(c);
 }
 
 int HexValue(char c) {
@@ -371,6 +382,91 @@ std::string Multiaddr(std::string_view text, Published published) {
   return out;
 }
 
+/** Where a URL's `scheme://` ends (the index of its ':'), or npos: a scheme is a letter, then letters, digits, '+',
+ *  '-' or '.'. */
+size_t UrlSchemeEnd(std::string_view text) {
+  const size_t colon = text.find("://");
+  if (colon == std::string_view::npos || colon == 0 || !IsAsciiLetter(text.front())) {
+    return std::string_view::npos;
+  }
+  for (size_t i = 1; i < colon; ++i) {
+    const char c = text[i];
+    if (!IsAsciiAlnum(c) && c != '+' && c != '-' && c != '.') {
+      return std::string_view::npos;
+    }
+  }
+  return colon;
+}
+
+/** Whether a URL's authority, its user part gone, reads as a host and an optional numeric port: a name of letters,
+ *  digits, '.', '-' and '_' (an IPv4 address among them), or an IPv6 address in brackets. */
+bool AuthorityReads(std::string_view authority) {
+  if (authority.empty()) {
+    return false;
+  }
+  if (authority.front() == '[') {
+    const size_t close = authority.find(']');
+    if (close == std::string_view::npos) {
+      return false;
+    }
+    const std::string_view after = authority.substr(close + 1);
+    if (!after.empty() && (after.front() != ':' || !IsPort(after.substr(1)))) {
+      return false;
+    }
+    const std::string_view inner = authority.substr(1, close - 1);
+    return ParseIpv6(inner.substr(0, inner.find('%'))).has_value();
+  }
+  const size_t colon = authority.find(':');
+  if (colon != std::string_view::npos && !IsPort(authority.substr(colon + 1))) {
+    return false;
+  }
+  const std::string_view host = authority.substr(0, colon);
+  return !host.empty() && std::all_of(host.begin(), host.end(),
+                                      [](const char c) { return IsAsciiAlnum(c) || c == '.' || c == '-' || c == '_'; });
+}
+
+/**
+ * A URL: its scheme, and its authority by LogAddress's rules. Published or not, a user part (`user:pass@`) is never
+ * written, a query reads `?...` and a fragment nothing; a published URL keeps its host, port and path only when its
+ * authority reads as a host and a port. An '@' past the authority reads the whole as `unresolved`: the authority may be
+ * a user part cut short by a '/', '?' or '#' in it (`user:pa/ss@host`).
+ */
+std::string Url(std::string_view text, size_t scheme_end, Published published) {
+  const std::string_view rest = text.substr(scheme_end + 3);
+  const size_t authority_end = std::min(rest.find_first_of("/?#"), rest.size());
+  const std::string_view after = rest.substr(authority_end);
+  std::string out(text.substr(0, scheme_end + 3));
+  if (after.find('@') != std::string_view::npos) {
+    out += kUnresolved;
+    out += "/...";
+    return out;
+  }
+  std::string_view authority = rest.substr(0, authority_end);
+  if (const size_t at = authority.rfind('@'); at != std::string_view::npos) {
+    authority = authority.substr(at + 1);
+  }
+  if (published == Published::kYes && AuthorityReads(authority)) {
+    const size_t query_at = std::min(after.find_first_of("?#"), after.size());
+    out += authority;
+    out += after.substr(0, query_at);
+    if (query_at < after.size() && after[query_at] == '?') {
+      out += "?...";
+    }
+    return out;
+  }
+  if (!authority.empty()) {
+    std::string host = LogAddress(authority, Published::kNo);
+    if (authority.front() == '[' && !host.empty() && host.front() != '[' && !host.starts_with(kUnresolved)) {
+      host = "[" + host + "]"; // a URL keeps an IPv6 host in brackets, port or not
+    }
+    out += host;
+  }
+  if (!after.empty()) {
+    out += "/...";
+  }
+  return out;
+}
+
 /** The libp2p peer ids' base58 key-type prefixes: the same for every id of that key type. */
 constexpr std::string_view kPeerIdPrefixes[] = {"12D3KooW", "16Uiu2HA", "Qm"};
 
@@ -402,12 +498,39 @@ std::string LogId(std::string_view id) {
   return std::string(id.substr(0, KindPrefixLength(id) + kLogIdChars));
 }
 
+namespace {
+
+/** LogAddress before its last rule. */
+std::string AddressText(std::string_view address, Published published);
+
+/** An address is printable ASCII (a URL percent-encodes the rest): any other byte, a line break among them, reads '?',
+ *  so no text given as an address, published or not, breaks or forges a line. */
+std::string Printable(std::string text) {
+  for (char& c : text) {
+    if (c <= ' ' || c >= 0x7F) {
+      c = '?';
+    }
+  }
+  return text;
+}
+
+} // namespace
+
 std::string LogAddress(std::string_view address, Published published) {
+  return Printable(AddressText(address, published));
+}
+
+namespace {
+
+std::string AddressText(std::string_view address, Published published) {
   if (address.empty()) {
     return {};
   }
   if (address.front() == '/') {
     return Multiaddr(address, published);
+  }
+  if (const size_t scheme_end = UrlSchemeEnd(address); scheme_end != std::string_view::npos) {
+    return Url(address, scheme_end, published);
   }
   if (published == Published::kYes) {
     return std::string(address);
@@ -447,6 +570,18 @@ std::string LogAddress(std::string_view address, Published published) {
   return Unresolved(port);
 }
 
+} // namespace
+
+std::string LogHostPort(std::string_view host, uint16_t port, Published published) {
+  const bool v6 = host.find(':') != std::string_view::npos && host.front() != '[';
+  std::string text = v6 ? "[" + std::string(host) + "]" : std::string(host);
+  if (port != 0) {
+    text += ':';
+    text += std::to_string(port);
+  }
+  return LogAddress(text, published);
+}
+
 std::string LogIpv4(uint32_t host_order_addr, uint16_t port, Published published) {
   const bool whole = published == Published::kYes || IsLocalIpv4(host_order_addr);
   const std::string port_text = port == 0 ? std::string() : std::to_string(port);
@@ -459,6 +594,76 @@ std::string LogIpv6(std::span<const uint8_t, 16> addr, uint16_t port, Published 
     return text;
   }
   return WithPort(std::move(text), std::to_string(port), true);
+}
+
+namespace {
+
+/** A code point a log line does not carry as it is: a control (C0, DEL, C1), a bidirectional mark or override, or a
+ *  line or paragraph separator. */
+bool IsLineBreaking(const uint32_t cp) {
+  return cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F) || cp == 0x061C || cp == 0x200E || cp == 0x200F ||
+         (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069);
+}
+
+/** The UTF-8 character at `text`'s start: its length and code point; length 0 when the bytes are no UTF-8. */
+std::pair<size_t, uint32_t> Utf8At(std::string_view text) {
+  const auto lead = static_cast<unsigned char>(text.front());
+  size_t length = 0;
+  uint32_t cp = 0;
+  if (lead < 0x80) {
+    return {1, lead};
+  }
+  if ((lead & 0xE0) == 0xC0) {
+    length = 2;
+    cp = lead & 0x1F;
+  } else if ((lead & 0xF0) == 0xE0) {
+    length = 3;
+    cp = lead & 0x0F;
+  } else if ((lead & 0xF8) == 0xF0) {
+    length = 4;
+    cp = lead & 0x07;
+  } else {
+    return {0, 0};
+  }
+  if (text.size() < length) {
+    return {0, 0};
+  }
+  for (size_t k = 1; k < length; ++k) {
+    const auto next = static_cast<unsigned char>(text[k]);
+    if ((next & 0xC0) != 0x80) {
+      return {0, 0};
+    }
+    cp = (cp << 6) | (next & 0x3F);
+  }
+  static constexpr uint32_t kShortest[] = {0, 0, 0x80, 0x800, 0x10000};
+  if (cp < kShortest[length] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+    return {0, 0};
+  }
+  return {length, cp};
+}
+
+} // namespace
+
+std::string LogOutsideText(std::string_view text, const size_t max_bytes) {
+  std::string out;
+  out.reserve(std::min(text.size(), max_bytes) + 3);
+  while (!text.empty()) {
+    const auto [length, cp] = Utf8At(text);
+    const char replacement = length == 0 ? '?' : IsLineBreaking(cp) ? ' ' : '\0';
+    const size_t taken = length == 0 ? 1 : length;
+    const size_t adds = replacement != '\0' ? 1 : length;
+    if (out.size() + adds > max_bytes) {
+      out += "...";
+      return out;
+    }
+    if (replacement != '\0') {
+      out += replacement;
+    } else {
+      out.append(text.substr(0, length));
+    }
+    text.remove_prefix(taken);
+  }
+  return out;
 }
 
 } // namespace pp::logging

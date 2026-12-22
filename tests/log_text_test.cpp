@@ -10,9 +10,11 @@
 namespace {
 
 using pp::logging::LogAddress;
+using pp::logging::LogHostPort;
 using pp::logging::LogId;
 using pp::logging::LogIpv4;
 using pp::logging::LogIpv6;
+using pp::logging::LogOutsideText;
 using pp::logging::Published;
 
 TEST(LogTextTest, AnIdKeepsItsFirstEightCharacters) {
@@ -132,6 +134,109 @@ TEST(LogTextTest, AMultiaddrPartItDoesNotKnowEndsTheLine) {
   EXPECT_EQ(LogAddress("/ip4/not-an-ip/tcp/1"), "/ip4/unresolved/tcp/1");
   EXPECT_EQ(LogAddress("/"), "/...");
   EXPECT_EQ(LogAddress("/ip4"), "/ip4");
+}
+
+TEST(LogTextTest, AUrlKeepsItsSchemeAndShortensItsAuthority) {
+  EXPECT_EQ(LogAddress("https://relay.example.org"), "https://unresolved");
+  EXPECT_EQ(LogAddress("https://relay.example.org:8443/api/relay/v1?token=abc"), "https://unresolved:8443/...");
+  EXPECT_EQ(LogAddress("http://203.0.113.57:18518/status"), "http://203.0.113.x:18518/...");
+  EXPECT_EQ(LogAddress("http://127.0.0.1:18518"), "http://127.0.0.1:18518");
+  EXPECT_EQ(LogAddress("http://192.168.1.20:8080/"), "http://192.168.1.20:8080/...");
+  EXPECT_EQ(LogAddress("https://[2001:db8:85a3::1]:443"), "https://[2001:db8:85a3:x:x:x:x:x]:443");
+  EXPECT_EQ(LogAddress("https://[fe80::1%eth0]"), "https://[fe80::1%eth0]");
+  EXPECT_EQ(LogAddress("https://[2001:db8:85a3::1]/x"), "https://[2001:db8:85a3:x:x:x:x:x]/...");
+  EXPECT_EQ(LogAddress("https://[not-v6]:443"), "https://unresolved:443");
+  EXPECT_EQ(LogAddress("wss://relay.example.org/ws"), "wss://unresolved/...");
+  EXPECT_EQ(LogAddress("https://"), "https://");
+}
+
+TEST(LogTextTest, APublishedUrlKeepsItsAddressButNotItsUserPartOrQuery) {
+  EXPECT_EQ(LogAddress("https://relay.example.org/api", Published::kYes), "https://relay.example.org/api");
+  EXPECT_EQ(LogAddress("https://alice:secret@relay.example.org/api", Published::kYes), "https://relay.example.org/api");
+  EXPECT_EQ(LogAddress("https://alice:secret@203.0.113.57:443/"), "https://203.0.113.x:443/...");
+  EXPECT_EQ(LogAddress("https://relay.example.org/api?token=abc#part", Published::kYes),
+            "https://relay.example.org/api?...");
+  EXPECT_EQ(LogAddress("https://relay.example.org:8443#part", Published::kYes), "https://relay.example.org:8443");
+  EXPECT_EQ(LogAddress("https://[2001:db8::1]:443/x", Published::kYes), "https://[2001:db8::1]:443/x");
+}
+
+TEST(LogTextTest, AUserPartCutShortIsNeverWritten) {
+  // The password holds a '/': the authority reads `user:pa`, and the rest still holds the '@'.
+  EXPECT_EQ(LogAddress("https://user:pa/ss@relay.example.org/x", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://user:1234/ss@relay.example.org/x", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://user:12?ss@relay.example.org", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://user:pa/ss@relay.example.org/x"), "https://unresolved/...");
+  // An authority that is no host and port is not written whole, whatever the caller says.
+  EXPECT_EQ(LogAddress("https://user:pass/x", Published::kYes), "https://unresolved/...");
+  EXPECT_EQ(LogAddress("https://host name/x", Published::kYes), "https://unresolved/...");
+}
+
+TEST(LogTextTest, TextThatOnlyLooksLikeAUrlIsNotOne) {
+  EXPECT_EQ(LogAddress("1http://203.0.113.57"), "unresolved");
+  EXPECT_EQ(LogAddress("://203.0.113.57"), "unresolved");
+  EXPECT_EQ(LogAddress("relay.example.org:443"), "unresolved:443");
+}
+
+TEST(LogTextTest, AHostAndPortHeldApartGoByTheSameRules) {
+  EXPECT_EQ(LogHostPort("203.0.113.57", 18518), "203.0.113.x:18518");
+  EXPECT_EQ(LogHostPort("127.0.0.1", 18518), "127.0.0.1:18518");
+  EXPECT_EQ(LogHostPort("0.0.0.0", 0), "0.0.0.0");
+  EXPECT_EQ(LogHostPort("::1", 8080), "[::1]:8080");
+  EXPECT_EQ(LogHostPort("[::1]", 8080), "[::1]:8080");
+  EXPECT_EQ(LogHostPort("2001:db8:85a3::1", 443), "[2001:db8:85a3:x:x:x:x:x]:443");
+  EXPECT_EQ(LogHostPort("localhost", 80), "unresolved:80");
+  EXPECT_EQ(LogHostPort("relay.example.org", 443, Published::kYes), "relay.example.org:443");
+  EXPECT_EQ(LogHostPort("", 0), "");
+}
+
+TEST(LogTextTest, OutsideTextIsOneLine) {
+  EXPECT_EQ(LogOutsideText("quota exceeded"), "quota exceeded");
+  EXPECT_EQ(LogOutsideText("line one\nline two\r\n\tx"), "line one line two   x");
+  EXPECT_EQ(LogOutsideText(std::string("a\0b\x1b[31mc\x7f", 10)), "a b [31mc ");
+  EXPECT_EQ(LogOutsideText(""), "");
+}
+
+TEST(LogTextTest, OutsideTextLosesItsBidiAndSeparatorMarks) {
+  // U+202E, U+2066, U+2028, U+200F, U+061C, as UTF-8 bytes.
+  EXPECT_EQ(LogOutsideText("ab\xe2\x80\xae"
+                           "cd\xe2\x81\xa6"
+                           "e\xe2\x80\xa8"
+                           "f\xe2\x80\x8f"
+                           "g\xd8\x9c"
+                           "h"),
+            "ab cd e f g h");
+  // U+0085, a C1 line break, after U+00C2, an ordinary letter.
+  EXPECT_EQ(LogOutsideText("\xc3\x82\xc2\x85x"), "\xc3\x82 x");
+  // Letters and an emoji stay as they are.
+  const std::string kept = "caf\xc3\xa9 \xe4\xb8\xad\xe6\x96\x87 \xf0\x9f\x98\x80";
+  EXPECT_EQ(LogOutsideText(kept), kept);
+}
+
+TEST(LogTextTest, OutsideTextThatIsNoUtf8ReadsAQuestionMark) {
+  EXPECT_EQ(LogOutsideText("a\xff\xfe"
+                           "b"),
+            "a??b");
+  EXPECT_EQ(LogOutsideText("\xc0\xafx"), "??x");      // overlong '/'
+  EXPECT_EQ(LogOutsideText("\xed\xa0\x80x"), "???x"); // a surrogate
+  EXPECT_EQ(LogOutsideText("\xe4\xb8"), "??");        // cut short
+}
+
+TEST(LogTextTest, OutsideTextIsCutBetweenCharacters) {
+  EXPECT_EQ(LogOutsideText(std::string(300, 'x')), std::string(240, 'x') + "...");
+  EXPECT_EQ(LogOutsideText("abcdef", 4), "abcd...");
+  EXPECT_EQ(LogOutsideText("abcd", 4), "abcd");
+  EXPECT_EQ(LogOutsideText("ab\xe4\xb8\xad", 4), "ab..."); // the 3-byte character does not fit whole
+  EXPECT_EQ(LogOutsideText("x", 0), "...");
+}
+
+TEST(LogTextTest, AnAddressIsWrittenInPrintableAsciiOnly) {
+  // A line break or a raw byte, wherever it sits and whatever the caller says, reads '?': no address forges a line.
+  EXPECT_EQ(LogAddress("https://relay.example.org/a\nb", Published::kYes), "https://relay.example.org/a?b");
+  EXPECT_EQ(LogAddress("https://relay.example.org/caf\xc3\xa9", Published::kYes), "https://relay.example.org/caf??");
+  EXPECT_EQ(LogAddress("relay.example.org:443\r\nINFO forged", Published::kYes), "relay.example.org:443??INFO?forged");
+  EXPECT_EQ(LogAddress("/ip4/203.0.113.57/tcp/1\n2"), "/ip4/203.0.113.x/tcp/1?2");
+  EXPECT_EQ(LogAddress("fe80::1%eth0\nX"), "fe80::1%eth0?X");
+  EXPECT_EQ(LogHostPort("relay.example.org\n", 443, Published::kYes), "relay.example.org?:443");
 }
 
 } // namespace
