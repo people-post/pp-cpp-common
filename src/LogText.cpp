@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <optional>
@@ -17,6 +16,16 @@ constexpr std::string_view kUnresolved = "unresolved";
 
 bool IsDigit(char c) {
   return c >= '0' && c <= '9';
+}
+
+/** An ASCII letter, whatever the locale. */
+bool IsAsciiLetter(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/** An ASCII letter or digit, whatever the locale. */
+bool IsAsciiAlnum(char c) {
+  return IsAsciiLetter(c) || IsDigit(c);
 }
 
 int HexValue(char c) {
@@ -377,12 +386,12 @@ std::string Multiaddr(std::string_view text, Published published) {
  *  '-' or '.'. */
 size_t UrlSchemeEnd(std::string_view text) {
   const size_t colon = text.find("://");
-  if (colon == std::string_view::npos || colon == 0 || !std::isalpha(static_cast<unsigned char>(text.front()))) {
+  if (colon == std::string_view::npos || colon == 0 || !IsAsciiLetter(text.front())) {
     return std::string_view::npos;
   }
   for (size_t i = 1; i < colon; ++i) {
-    const unsigned char c = static_cast<unsigned char>(text[i]);
-    if (!std::isalnum(c) && c != '+' && c != '-' && c != '.') {
+    const char c = text[i];
+    if (!IsAsciiAlnum(c) && c != '+' && c != '-' && c != '.') {
       return std::string_view::npos;
     }
   }
@@ -412,9 +421,8 @@ bool AuthorityReads(std::string_view authority) {
     return false;
   }
   const std::string_view host = authority.substr(0, colon);
-  return !host.empty() && std::all_of(host.begin(), host.end(), [](const char c) {
-    return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_';
-  });
+  return !host.empty() && std::all_of(host.begin(), host.end(),
+                                      [](const char c) { return IsAsciiAlnum(c) || c == '.' || c == '-' || c == '_'; });
 }
 
 /**
@@ -490,7 +498,31 @@ std::string LogId(std::string_view id) {
   return std::string(id.substr(0, KindPrefixLength(id) + kLogIdChars));
 }
 
+namespace {
+
+/** LogAddress before its last rule. */
+std::string AddressText(std::string_view address, Published published);
+
+/** An address is printable ASCII (a URL percent-encodes the rest): any other byte, a line break among them, reads '?',
+ *  so no text given as an address, published or not, breaks or forges a line. */
+std::string Printable(std::string text) {
+  for (char& c : text) {
+    if (c <= ' ' || c >= 0x7F) {
+      c = '?';
+    }
+  }
+  return text;
+}
+
+} // namespace
+
 std::string LogAddress(std::string_view address, Published published) {
+  return Printable(AddressText(address, published));
+}
+
+namespace {
+
+std::string AddressText(std::string_view address, Published published) {
   if (address.empty()) {
     return {};
   }
@@ -537,6 +569,8 @@ std::string LogAddress(std::string_view address, Published published) {
   }
   return Unresolved(port);
 }
+
+} // namespace
 
 std::string LogHostPort(std::string_view host, uint16_t port, Published published) {
   const bool v6 = host.find(':') != std::string_view::npos && host.front() != '[';

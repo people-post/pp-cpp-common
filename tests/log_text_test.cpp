@@ -229,4 +229,14 @@ TEST(LogTextTest, OutsideTextIsCutBetweenCharacters) {
   EXPECT_EQ(LogOutsideText("x", 0), "...");
 }
 
+TEST(LogTextTest, AnAddressIsWrittenInPrintableAsciiOnly) {
+  // A line break or a raw byte, wherever it sits and whatever the caller says, reads '?': no address forges a line.
+  EXPECT_EQ(LogAddress("https://relay.example.org/a\nb", Published::kYes), "https://relay.example.org/a?b");
+  EXPECT_EQ(LogAddress("https://relay.example.org/caf\xc3\xa9", Published::kYes), "https://relay.example.org/caf??");
+  EXPECT_EQ(LogAddress("relay.example.org:443\r\nINFO forged", Published::kYes), "relay.example.org:443??INFO?forged");
+  EXPECT_EQ(LogAddress("/ip4/203.0.113.57/tcp/1\n2"), "/ip4/203.0.113.x/tcp/1?2");
+  EXPECT_EQ(LogAddress("fe80::1%eth0\nX"), "fe80::1%eth0?X");
+  EXPECT_EQ(LogHostPort("relay.example.org\n", 443, Published::kYes), "relay.example.org?:443");
+}
+
 } // namespace

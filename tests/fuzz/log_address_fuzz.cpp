@@ -1,7 +1,7 @@
 // Fuzz target (pp-specs cpp-source-layout CS027): an address as text from outside (a peer's multiaddr, a server's
 // answer) through LogAddress (common/LogText.h), which every log line that names an address calls. Whatever the text,
 // an address not published never comes out longer than a bound of the input, no id part comes out whole, and nothing
-// before an '@' in a URL comes out at all.
+// before an '@' in a URL comes out at all, and what comes out is printable ASCII.
 
 #include "common/LogText.h"
 
@@ -15,6 +15,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const std::string_view text(reinterpret_cast<const char*>(data), size);
   const std::string shortened = pp::logging::LogAddress(text);
   const std::string published = pp::logging::LogAddress(text, pp::logging::Published::kYes);
+  // Whatever the input, an address is written in printable ASCII only.
+  for (const std::string* out : {&shortened, &published}) {
+    for (const char c : *out) {
+      if (c <= ' ' || c >= 0x7F) {
+        std::abort();
+      }
+    }
+  }
   // Each part of the input gives at most "unresolved" / "x:x:x:x:x" / "/..." more than itself.
   if (shortened.size() > 4 * size + 16 || published.size() > size + 16) {
     std::abort();

@@ -50,6 +50,7 @@ enum class Published : uint8_t { kNo, kYes };
  *     first 48 bits (`[2001:db8:85a3:x:x:x:x:x]:4711`); an IPv4-mapped IPv6 address goes by the IPv4 rule;
  *   - a host name not published: `unresolved` (with the port, if any), never the name. Text that is no address it
  *     knows reads as a host name.
+ * Whatever it writes is printable ASCII: any other byte, a line break among them, reads `?`, published or not.
  * The text forms read: `a.b.c.d`, `a.b.c.d:port`, a bare IPv6 address (with `%zone`), `[v6]` or `[v6%zone]` with or
  * without `:port`, `host`, `host:port`, and a multiaddr (`/ip4/…/tcp/…/p2p/…`), whose addresses go by the same rules
  * and whose ids (/p2p/, /ipfs/, /certhash/) are shortened as LogId shortens them, published or not. A multiaddr part it does not
@@ -57,7 +58,8 @@ enum class Published : uint8_t { kNo, kYes };
  * A URL (`scheme://authority/path?query#fragment`) keeps its scheme, and its authority goes by the same rules, what
  * follows it reading `/...`. Published or not, a user part (`user:pass@`) is never written, a query reads `?...` and a
  * fragment nothing: tokens and signed parameters travel there, and no caller vouches for them. A published URL keeps
- * its host, port and path only when its authority reads as a host and a numeric port; an '@' past the authority
+ * its host, port and path only when its authority reads as a host and a numeric port (the path only when it is
+ * printable ASCII, else `/...`); an '@' past the authority
  * (`user:pa/ss@host`, a user part cut short) reads the whole as `unresolved/...`, a published URL whose path holds an
  * '@' among them: the safe side, and no relay origin has such a path.
  */
