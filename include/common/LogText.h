@@ -58,10 +58,10 @@ enum class Published : uint8_t { kNo, kYes };
  * A URL (`scheme://authority/path?query#fragment`) keeps its scheme, and its authority goes by the same rules, what
  * follows it reading `/...`. Published or not, a user part (`user:pass@`) is never written, a query reads `?...` and a
  * fragment nothing: tokens and signed parameters travel there, and no caller vouches for them. A published URL keeps
- * its host, port and path only when its authority reads as a host and a numeric port (the path only when it is
- * printable ASCII, else `/...`); an '@' past the authority
- * (`user:pa/ss@host`, a user part cut short) reads the whole as `unresolved/...`, a published URL whose path holds an
- * '@' among them: the safe side, and no relay origin has such a path.
+ * its host, port and path only when its authority reads as a host and a numeric port (a path byte that is not
+ * printable ASCII reads `?`, as everywhere); an '@' past the authority (`user:pa/ss@host`, a user part cut short) reads
+ * the whole as `unresolved/...`, a published URL whose path holds an '@' among them: the safe side, and no relay origin
+ * has such a path.
  */
 std::string LogAddress(std::string_view address, Published published = Published::kNo);
 
