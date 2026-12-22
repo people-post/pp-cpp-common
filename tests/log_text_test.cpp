@@ -14,6 +14,7 @@ using pp::logging::LogHostPort;
 using pp::logging::LogId;
 using pp::logging::LogIpv4;
 using pp::logging::LogIpv6;
+using pp::logging::LogOutsideText;
 using pp::logging::Published;
 
 TEST(LogTextTest, AnIdKeepsItsFirstEightCharacters) {
@@ -186,6 +187,46 @@ TEST(LogTextTest, AHostAndPortHeldApartGoByTheSameRules) {
   EXPECT_EQ(LogHostPort("localhost", 80), "unresolved:80");
   EXPECT_EQ(LogHostPort("relay.example.org", 443, Published::kYes), "relay.example.org:443");
   EXPECT_EQ(LogHostPort("", 0), "");
+}
+
+TEST(LogTextTest, OutsideTextIsOneLine) {
+  EXPECT_EQ(LogOutsideText("quota exceeded"), "quota exceeded");
+  EXPECT_EQ(LogOutsideText("line one\nline two\r\n\tx"), "line one line two   x");
+  EXPECT_EQ(LogOutsideText(std::string("a\0b\x1b[31mc\x7f", 10)), "a b [31mc ");
+  EXPECT_EQ(LogOutsideText(""), "");
+}
+
+TEST(LogTextTest, OutsideTextLosesItsBidiAndSeparatorMarks) {
+  // U+202E, U+2066, U+2028, U+200F, U+061C, as UTF-8 bytes.
+  EXPECT_EQ(LogOutsideText("ab\xe2\x80\xae"
+                           "cd\xe2\x81\xa6"
+                           "e\xe2\x80\xa8"
+                           "f\xe2\x80\x8f"
+                           "g\xd8\x9c"
+                           "h"),
+            "ab cd e f g h");
+  // U+0085, a C1 line break, after U+00C2, an ordinary letter.
+  EXPECT_EQ(LogOutsideText("\xc3\x82\xc2\x85x"), "\xc3\x82 x");
+  // Letters and an emoji stay as they are.
+  const std::string kept = "caf\xc3\xa9 \xe4\xb8\xad\xe6\x96\x87 \xf0\x9f\x98\x80";
+  EXPECT_EQ(LogOutsideText(kept), kept);
+}
+
+TEST(LogTextTest, OutsideTextThatIsNoUtf8ReadsAQuestionMark) {
+  EXPECT_EQ(LogOutsideText("a\xff\xfe"
+                           "b"),
+            "a??b");
+  EXPECT_EQ(LogOutsideText("\xc0\xafx"), "??x");      // overlong '/'
+  EXPECT_EQ(LogOutsideText("\xed\xa0\x80x"), "???x"); // a surrogate
+  EXPECT_EQ(LogOutsideText("\xe4\xb8"), "??");        // cut short
+}
+
+TEST(LogTextTest, OutsideTextIsCutBetweenCharacters) {
+  EXPECT_EQ(LogOutsideText(std::string(300, 'x')), std::string(240, 'x') + "...");
+  EXPECT_EQ(LogOutsideText("abcdef", 4), "abcd...");
+  EXPECT_EQ(LogOutsideText("abcd", 4), "abcd");
+  EXPECT_EQ(LogOutsideText("ab\xe4\xb8\xad", 4), "ab..."); // the 3-byte character does not fit whole
+  EXPECT_EQ(LogOutsideText("x", 0), "...");
 }
 
 } // namespace

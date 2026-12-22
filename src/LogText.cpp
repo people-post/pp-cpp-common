@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace pp::logging {
@@ -559,6 +560,76 @@ std::string LogIpv6(std::span<const uint8_t, 16> addr, uint16_t port, Published 
     return text;
   }
   return WithPort(std::move(text), std::to_string(port), true);
+}
+
+namespace {
+
+/** A code point a log line does not carry as it is: a control (C0, DEL, C1), a bidirectional mark or override, or a
+ *  line or paragraph separator. */
+bool IsLineBreaking(const uint32_t cp) {
+  return cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp <= 0x9F) || cp == 0x061C || cp == 0x200E || cp == 0x200F ||
+         (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069);
+}
+
+/** The UTF-8 character at `text`'s start: its length and code point; length 0 when the bytes are no UTF-8. */
+std::pair<size_t, uint32_t> Utf8At(std::string_view text) {
+  const auto lead = static_cast<unsigned char>(text.front());
+  size_t length = 0;
+  uint32_t cp = 0;
+  if (lead < 0x80) {
+    return {1, lead};
+  }
+  if ((lead & 0xE0) == 0xC0) {
+    length = 2;
+    cp = lead & 0x1F;
+  } else if ((lead & 0xF0) == 0xE0) {
+    length = 3;
+    cp = lead & 0x0F;
+  } else if ((lead & 0xF8) == 0xF0) {
+    length = 4;
+    cp = lead & 0x07;
+  } else {
+    return {0, 0};
+  }
+  if (text.size() < length) {
+    return {0, 0};
+  }
+  for (size_t k = 1; k < length; ++k) {
+    const auto next = static_cast<unsigned char>(text[k]);
+    if ((next & 0xC0) != 0x80) {
+      return {0, 0};
+    }
+    cp = (cp << 6) | (next & 0x3F);
+  }
+  static constexpr uint32_t kShortest[] = {0, 0, 0x80, 0x800, 0x10000};
+  if (cp < kShortest[length] || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+    return {0, 0};
+  }
+  return {length, cp};
+}
+
+} // namespace
+
+std::string LogOutsideText(std::string_view text, const size_t max_bytes) {
+  std::string out;
+  out.reserve(std::min(text.size(), max_bytes) + 3);
+  while (!text.empty()) {
+    const auto [length, cp] = Utf8At(text);
+    const char replacement = length == 0 ? '?' : IsLineBreaking(cp) ? ' ' : '\0';
+    const size_t taken = length == 0 ? 1 : length;
+    const size_t adds = replacement != '\0' ? 1 : length;
+    if (out.size() + adds > max_bytes) {
+      out += "...";
+      return out;
+    }
+    if (replacement != '\0') {
+      out += replacement;
+    } else {
+      out.append(text.substr(0, length));
+    }
+    text.remove_prefix(taken);
+  }
+  return out;
 }
 
 } // namespace pp::logging

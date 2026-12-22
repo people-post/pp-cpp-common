@@ -72,4 +72,14 @@ std::string LogIpv4(uint32_t host_order_addr, uint16_t port, Published published
 /** An IPv6 address (16 network-order bytes) and port (0: none) by LogAddress's rules. */
 std::string LogIpv6(std::span<const uint8_t, 16> addr, uint16_t port, Published published = Published::kNo);
 
+/** How many bytes of outside text a log line keeps. */
+inline constexpr size_t kLogOutsideTextBytes = 240;
+/**
+ * Text from outside (a server's own words in its answer, a peer's error text) as a log line carries it: one line of at
+ * most `max_bytes` bytes, then `...`, cut between UTF-8 characters. A control character (line breaks and tabs among
+ * them, C1 included) and a bidirectional or line-separator mark read as a space; a byte that is no UTF-8 reads `?`.
+ * It makes the text safe to write in a line, not fit to write: a secret or content stays out whatever this does.
+ */
+std::string LogOutsideText(std::string_view text, size_t max_bytes = kLogOutsideTextBytes);
+
 } // namespace pp::logging
