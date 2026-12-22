@@ -66,8 +66,8 @@ With all four, five targets gave byte-identical libFuzzer progress across repeat
 variable added, from another working directory, and from a second build directory.
 
 A target can still break this by itself: one that reads the time, starts threads, or keeps state from one input to
-the next. Reach the decoder below that level. A target that cannot be made to repeat is taken to Architect before it
-lands.
+the next. Reach the decoder below that level. A target that cannot be made to repeat is taken to the pp-specs owner
+before it lands.
 
 ### The limit, and what follows from it
 
