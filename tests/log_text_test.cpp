@@ -10,6 +10,7 @@
 namespace {
 
 using pp::logging::LogAddress;
+using pp::logging::LogHostPort;
 using pp::logging::LogId;
 using pp::logging::LogIpv4;
 using pp::logging::LogIpv6;
@@ -158,6 +159,18 @@ TEST(LogTextTest, TextThatOnlyLooksLikeAUrlIsNotOne) {
   EXPECT_EQ(LogAddress("1http://203.0.113.57"), "unresolved");
   EXPECT_EQ(LogAddress("://203.0.113.57"), "unresolved");
   EXPECT_EQ(LogAddress("relay.example.org:443"), "unresolved:443");
+}
+
+TEST(LogTextTest, AHostAndPortHeldApartGoByTheSameRules) {
+  EXPECT_EQ(LogHostPort("203.0.113.57", 18518), "203.0.113.x:18518");
+  EXPECT_EQ(LogHostPort("127.0.0.1", 18518), "127.0.0.1:18518");
+  EXPECT_EQ(LogHostPort("0.0.0.0", 0), "0.0.0.0");
+  EXPECT_EQ(LogHostPort("::1", 8080), "[::1]:8080");
+  EXPECT_EQ(LogHostPort("[::1]", 8080), "[::1]:8080");
+  EXPECT_EQ(LogHostPort("2001:db8:85a3::1", 443), "[2001:db8:85a3:x:x:x:x:x]:443");
+  EXPECT_EQ(LogHostPort("localhost", 80), "unresolved:80");
+  EXPECT_EQ(LogHostPort("relay.example.org", 443, Published::kYes), "relay.example.org:443");
+  EXPECT_EQ(LogHostPort("", 0), "");
 }
 
 } // namespace

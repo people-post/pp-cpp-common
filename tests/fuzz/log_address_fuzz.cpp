@@ -18,6 +18,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   if (shortened.size() > 4 * size + 16 || published.size() > size + 16) {
     std::abort();
   }
+  if (size >= 2) {
+    // The first two bytes as a port, the rest as a host held apart from it (LogHostPort).
+    const auto port = static_cast<uint16_t>((data[0] << 8) | data[1]);
+    const std::string held_apart = pp::logging::LogHostPort(text.substr(2), port);
+    if (held_apart.size() > 4 * size + 32) {
+      std::abort();
+    }
+  }
   (void)pp::logging::LogId(text);
   return 0;
 }

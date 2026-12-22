@@ -495,6 +495,16 @@ std::string LogAddress(std::string_view address, Published published) {
   return Unresolved(port);
 }
 
+std::string LogHostPort(std::string_view host, uint16_t port, Published published) {
+  const bool v6 = host.find(':') != std::string_view::npos && host.front() != '[';
+  std::string text = v6 ? "[" + std::string(host) + "]" : std::string(host);
+  if (port != 0) {
+    text += ':';
+    text += std::to_string(port);
+  }
+  return LogAddress(text, published);
+}
+
 std::string LogIpv4(uint32_t host_order_addr, uint16_t port, Published published) {
   const bool whole = published == Published::kYes || IsLocalIpv4(host_order_addr);
   const std::string port_text = port == 0 ? std::string() : std::to_string(port);

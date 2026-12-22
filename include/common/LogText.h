@@ -59,6 +59,9 @@ enum class Published : uint8_t { kNo, kYes };
  */
 std::string LogAddress(std::string_view address, Published published = Published::kNo);
 
+/** A host and a port held apart (a bind setting, a socket's peer) by LogAddress's rules: an IPv6 host need not carry its
+ *  brackets; port 0 is none. */
+std::string LogHostPort(std::string_view host, uint16_t port, Published published = Published::kNo);
 /** An IPv4 address (host byte order) and port (0: none) by LogAddress's rules. */
 std::string LogIpv4(uint32_t host_order_addr, uint16_t port, Published published = Published::kNo);
 
