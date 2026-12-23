@@ -12,6 +12,29 @@ string(REPLACE "|" ";" SEEDS "${SEEDS}")
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 
+# libFuzzer cuts a seed longer than -max_len short without a word, so a search never starts from the whole of it (and a
+# cut seed of a structured format seldom parses). Both modes refuse such a seed, before the target runs, so the replay
+# builds most runs use say so too.
+set(_over "")
+foreach(_seed IN LISTS SEEDS)
+  if(IS_DIRECTORY "${_seed}")
+    file(GLOB_RECURSE _found LIST_DIRECTORIES false "${_seed}/*")
+  else()
+    set(_found "${_seed}")
+  endif()
+  foreach(_file IN LISTS _found)
+    file(SIZE "${_file}" _size)
+    if(_size GREATER MAX_LEN)
+      list(APPEND _over "${_file} (${_size} bytes)")
+    endif()
+  endforeach()
+endforeach()
+if(_over)
+  list(JOIN _over "\n  " _over)
+  message(FATAL_ERROR "Seeds longer than MAX_LEN (${MAX_LEN}), which libFuzzer would cut short: raise the target's "
+                      "MAX_LEN above them, or shorten them.\n  ${_over}")
+endif()
+
 if(MODE STREQUAL "replay")
   execute_process(COMMAND "${TARGET}" ${SEEDS} RESULT_VARIABLE _result)
   if(NOT _result EQUAL 0)
