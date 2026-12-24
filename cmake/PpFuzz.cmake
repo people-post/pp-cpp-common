@@ -8,7 +8,7 @@
 #     [SEEDS <dirs or files...>]  # the repository's test inputs and pp-specs vectors, and every input kept after a
 #                                 # fault (default: tests/fuzz/<name>/ beside the calling CMakeLists.txt, if present)
 #     [RUNS <n>]                  # inputs tried on every pull request (default 20000)
-#     [MAX_LEN <bytes>]           # the longest input tried (default 4096)
+#     [MAX_LEN <bytes>]           # the longest input tried (default 4096); every seed must fit
 #     [MALLOC_LIMIT_MB <mb>]      # the most one allocation may ask for: the bound the decoder states (default 64)
 #     [TIMEOUT <seconds>])        # one input taking longer is a hang (default 10)
 #

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(pp-cpp-common VERSION 1.15.0 LANGUAGES CXX)
+project(pp-cpp-common VERSION 1.16.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -130,7 +130,9 @@ if(PP_COMMON_BUILD_TESTS)
     GTest::gtest
     GTest::gtest_main)
   include(GoogleTest)
-  gtest_discover_tests(pp_common_test)
+  # PRE_TEST: with CMake 4.4, POST_BUILD discovery leaves TEST_TARGET out of its file name, so a second test target in
+  # this directory would race on one discovery file.
+  gtest_discover_tests(pp_common_test DISCOVERY_MODE PRE_TEST)
 
   # Fuzz targets of this repository's decoders of outside bytes (CS027; cmake/PpFuzz.cmake). Seeds: tests/fuzz/<kind>/,
   # from the tests and pp-specs' vectors (tests/fuzz/README.md).
@@ -142,14 +144,18 @@ if(PP_COMMON_BUILD_TESTS)
     SOURCES tests/fuzz/json_object_fuzz.cpp
     LINK pp_common
     SEEDS tests/fuzz/json)
+  # An area holds up to ExtArea::kMaxEntriesBytes (4096) after its 8-byte length, and the seeds at and just past that
+  # cap must reach the decoder whole: MAX_LEN leaves room past it.
   pp_fuzz_target(pp_common_fuzz_ext_area
     SOURCES tests/fuzz/ext_area_fuzz.cpp
     LINK pp_common
-    SEEDS tests/fuzz/ext_area)
+    SEEDS tests/fuzz/ext_area
+    MAX_LEN 8192)
   pp_fuzz_target(pp_common_fuzz_ext_entries
     SOURCES tests/fuzz/ext_entries_fuzz.cpp
     LINK pp_common
-    SEEDS tests/fuzz/ext_area)
+    SEEDS tests/fuzz/ext_area
+    MAX_LEN 8192)
   pp_fuzz_target(pp_common_fuzz_log_address
     SOURCES tests/fuzz/log_address_fuzz.cpp
     LINK pp_common
@@ -171,4 +177,11 @@ if(PP_COMMON_BUILD_TESTS)
       -DGENERATOR=${CMAKE_GENERATOR}
       -DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/pp_fetch_pin_test.cmake)
+
+  # cmake/PpFuzzRun.cmake refuses a seed longer than the target's MAX_LEN, in both modes.
+  add_test(NAME pp_fuzz_run
+    COMMAND ${CMAKE_COMMAND}
+      -DPP_FUZZ_RUN=${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpFuzzRun.cmake
+      -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/pp_fuzz_run_test
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/pp_fuzz_run_test.cmake)
 endif()

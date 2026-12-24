@@ -5,4 +5,4 @@
 include(PpFetchPin)
 
 #      repo      tag            used by
-pp_pin(pp-specs  TAG v1.0.0)    # tests: the extension area's frozen vectors (cmake/PpSpecs.cmake)
+pp_pin(pp-specs  TAG v1.12.0)   # tests: the extension area's frozen vectors (cmake/PpSpecs.cmake)
