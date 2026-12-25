@@ -1,6 +1,7 @@
 #include "common/Utilities.h"
 
 #include "internal/OsRandom.h"
+#include "internal/WindowsMonotonic.h"
 
 #include <algorithm>
 #include <array>
@@ -67,6 +68,35 @@ void FillRandomBytes(uint8_t* bytes, size_t count) {
 #endif
 }
 
+#if defined(_WIN32)
+QueryInterruptTimePreciseFn LookUpQueryInterruptTimePrecise() {
+  // Microsoft's page names kernel32, but Windows Server 2022's kernel32 does not export it: KernelBase does. Both are
+  // loaded in every process.
+  for (const wchar_t* module_name : {L"kernelbase.dll", L"kernel32.dll"}) {
+    const HMODULE module = GetModuleHandleW(module_name);
+    if (module == nullptr) {
+      continue;
+    }
+    // FARPROC to the function's own type: the cast GetProcAddress needs (the type is QueryInterruptTimePrecise's).
+    const auto found = reinterpret_cast<QueryInterruptTimePreciseFn>(
+        reinterpret_cast<void (*)()>(GetProcAddress(module, "QueryInterruptTimePrecise")));
+    if (found != nullptr) {
+      return found;
+    }
+  }
+  return nullptr;
+}
+
+int64_t WindowsMonotonicMs(QueryInterruptTimePreciseFn precise) {
+  if (precise == nullptr) {
+    return static_cast<int64_t>(GetTickCount64());
+  }
+  unsigned long long interrupt_time_100ns = 0;
+  precise(&interrupt_time_100ns);
+  return static_cast<int64_t>(interrupt_time_100ns / 10'000);
+}
+#endif
+
 } // namespace pp::internal
 
 namespace pp::util {
@@ -98,8 +128,11 @@ int64_t NowUnixMs() {
 
 int64_t MonotonicNowMs() {
 #if defined(_WIN32)
-  // Interrupt time since boot, sleep and hibernation included (the "unbiased" interrupt time leaves them out).
-  return static_cast<int64_t>(GetTickCount64());
+  // One source for the whole process, chosen at the first read (a function-local static: safe when several threads
+  // make that read at once). The precise interrupt time where the system has it, GetTickCount64 where it does not; the
+  // two are never mixed in one process, so a duration never spans a change of source.
+  static const internal::QueryInterruptTimePreciseFn precise = internal::LookUpQueryInterruptTimePrecise();
+  return internal::WindowsMonotonicMs(precise);
 #else
 #if defined(__APPLE__)
   // Darwin's CLOCK_MONOTONIC goes on while the machine sleeps; CLOCK_UPTIME_RAW is the one that stops.
