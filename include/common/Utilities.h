@@ -12,7 +12,8 @@ int64_t NowUnixMs();
  * Monotonic ms from an arbitrary start: for durations, timeouts, backoffs and "how long ago" within this process. It
  * never jumps when the wall clock is set (network time, a manual change), and it goes on counting while the device
  * sleeps, so a gap that spans a suspend shows as one (code that detects "the app slept" relies on that):
- * CLOCK_BOOTTIME on Linux and Android, CLOCK_MONOTONIC on Apple, GetTickCount64 on Windows (10-16 ms steps).
+ * CLOCK_BOOTTIME on Linux and Android, CLOCK_MONOTONIC on Apple, the precise interrupt time on Windows 10 and later
+ * (GetTickCount64 before that, in 10-16 ms steps).
  * std::chrono::steady_clock does not count a Linux / Android suspend. Never store or send it.
  */
 int64_t MonotonicNowMs();
