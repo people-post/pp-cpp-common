@@ -281,6 +281,30 @@ jobs:
       - name: Run them
         run: ctest --test-dir build-fuzz -L fuzz --output-on-failure --no-tests=error
 
+  # GCC 12 as Debian 12 ships it (the oldest compiler this library is built with), Release, every warning an error
+  # (CMAKE_COMPILE_WARNING_AS_ERROR), and the whole suite. Not one of the jobs `required` waits for.
+  gcc12:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    container: debian:12
+    steps:
+      - name: Install the toolchain
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends g++ cmake ninja-build git ca-certificates
+          g++ --version
+          cmake --version
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+            -DPP_COMMON_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j 4
+
   # The one check branch protection requires: every job passed or was skipped as planned. A build the changes job skips
   # reports no check of its own (a docs-only PR builds nothing, a scripts-only one Linux alone), so branch protection
   # asks for this one instead of each build.
