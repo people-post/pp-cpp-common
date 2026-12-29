@@ -84,7 +84,8 @@ public:
 
   ~ResultOrError() { destroy(); }
 
-  // Copies first, so a copy that throws leaves this result as it was.
+  // Copies first, so a copy that throws leaves this result as it was. The copy then goes in by the noexcept move
+  // assignment, so a T whose move throws ends the program here, as it does in move assignment.
   ResultOrError& operator=(const ResultOrError& other) {
     if (this != &other) {
       ResultOrError copy(other);
