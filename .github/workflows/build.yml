@@ -281,8 +281,10 @@ jobs:
       - name: Run them
         run: ctest --test-dir build-fuzz -L fuzz --output-on-failure --no-tests=error
 
-  # GCC 12 as Debian 12 ships it (the oldest compiler this library is built with), Release, every warning an error
-  # (CMAKE_COMPILE_WARNING_AS_ERROR), and the whole suite. Not one of the jobs `required` waits for.
+  # GCC 12 as Debian 12 ships it (the oldest compiler this library is built with), Release, its warnings as errors
+  # (CMAKE_COMPILE_WARNING_AS_ERROR; the library sets no warning flags of its own, so these are GCC's defaults), and
+  # the whole suite.
+  # Informational for now: not among the jobs `required` waits for, so a red run here does not gate a merge.
   gcc12:
     needs: changes
     if: needs.changes.outputs.code == 'true'
