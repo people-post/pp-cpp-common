@@ -49,19 +49,9 @@ public:
     new (&storage_) E(std::move(err));
   }
 
-  static ResultOrError error(const E& err) {
-    ResultOrError result;
-    result.hasValue_ = false;
-    new (&result.storage_) E(err);
-    return result;
-  }
+  static ResultOrError error(const E& err) { return ResultOrError(ErrorTag{}, err); }
 
-  static ResultOrError error(E&& err) {
-    ResultOrError result;
-    result.hasValue_ = false;
-    new (&result.storage_) E(std::move(err));
-    return result;
-  }
+  static ResultOrError error(E&& err) { return ResultOrError(ErrorTag{}, std::move(err)); }
 
   ResultOrError(const ResultOrError& other) : hasValue_(other.hasValue_) {
     if (hasValue_) {
@@ -83,16 +73,11 @@ public:
 
   ~ResultOrError() { destroy(); }
 
+  // Copies first, so a copy that throws leaves this result as it was.
   ResultOrError& operator=(const ResultOrError& other) {
     if (this != &other) {
-      destroy();
-      hasValue_ = other.hasValue_;
-      if (hasValue_) {
-        using StorageType = typename std::remove_reference<T>::type;
-        new (&storage_) StorageType(*reinterpret_cast<const StorageType*>(&other.storage_));
-      } else {
-        new (&storage_) E(*reinterpret_cast<const E*>(&other.storage_));
-      }
+      ResultOrError copy(other);
+      *this = std::move(copy);
     }
     return *this;
   }
@@ -165,7 +150,13 @@ public:
   }
 
 private:
-  ResultOrError() : hasValue_(false) {}
+  struct ErrorTag {};
+
+  // Builds the error in the constructor, so an error whose copy throws is never destroyed unbuilt.
+  template <typename A>
+  ResultOrError(ErrorTag, A&& err) : hasValue_(false) {
+    new (&storage_) E(std::forward<A>(err));
+  }
 
   void destroy() {
     if (hasValue_) {
@@ -196,19 +187,9 @@ public:
     new (&storage_) E(std::move(err));
   }
 
-  static ResultOrError error(const E& err) {
-    ResultOrError result;
-    result.hasValue_ = false;
-    new (&result.storage_) E(err);
-    return result;
-  }
+  static ResultOrError error(const E& err) { return ResultOrError(ErrorTag{}, err); }
 
-  static ResultOrError error(E&& err) {
-    ResultOrError result;
-    result.hasValue_ = false;
-    new (&result.storage_) E(std::move(err));
-    return result;
-  }
+  static ResultOrError error(E&& err) { return ResultOrError(ErrorTag{}, std::move(err)); }
 
   ResultOrError(const ResultOrError& other) : hasValue_(other.hasValue_) {
     if (!hasValue_) {
@@ -216,41 +197,32 @@ public:
     }
   }
 
+  // A moved-from result reads as success; its error is destroyed.
   ResultOrError(ResultOrError&& other) noexcept : hasValue_(other.hasValue_) {
     if (!hasValue_) {
       new (&storage_) E(std::move(*reinterpret_cast<E*>(&other.storage_)));
-      other.hasValue_ = true;
+      other.destroy();
     }
   }
 
-  ~ResultOrError() {
-    if (!hasValue_) {
-      reinterpret_cast<E*>(&storage_)->~E();
-    }
-  }
+  ~ResultOrError() { destroy(); }
 
+  // Copies first, so a copy that throws leaves this result as it was.
   ResultOrError& operator=(const ResultOrError& other) {
     if (this != &other) {
-      if (!hasValue_) {
-        reinterpret_cast<E*>(&storage_)->~E();
-      }
-      hasValue_ = other.hasValue_;
-      if (!hasValue_) {
-        new (&storage_) E(*reinterpret_cast<const E*>(&other.storage_));
-      }
+      ResultOrError copy(other);
+      *this = std::move(copy);
     }
     return *this;
   }
 
   ResultOrError& operator=(ResultOrError&& other) noexcept {
     if (this != &other) {
-      if (!hasValue_) {
-        reinterpret_cast<E*>(&storage_)->~E();
-      }
-      hasValue_ = other.hasValue_;
-      if (!hasValue_) {
+      destroy();
+      if (!other.hasValue_) {
         new (&storage_) E(std::move(*reinterpret_cast<E*>(&other.storage_)));
-        other.hasValue_ = true;
+        hasValue_ = false;
+        other.destroy();
       }
     }
     return *this;
@@ -275,6 +247,22 @@ public:
   }
 
 private:
+  struct ErrorTag {};
+
+  // Builds the error in the constructor, so an error whose copy throws is never destroyed unbuilt.
+  template <typename A>
+  ResultOrError(ErrorTag, A&& err) : hasValue_(false) {
+    new (&storage_) E(std::forward<A>(err));
+  }
+
+  // Destroys the error, if any; the result then reads as success.
+  void destroy() {
+    if (!hasValue_) {
+      reinterpret_cast<E*>(&storage_)->~E();
+      hasValue_ = true;
+    }
+  }
+
   bool hasValue_;
   typename std::aligned_union<0, E>::type storage_;
 };
