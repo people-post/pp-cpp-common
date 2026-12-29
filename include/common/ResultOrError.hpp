@@ -7,6 +7,17 @@
 #include <type_traits>
 #include <utility>
 
+// GCC 14 at -O2 and up warns, falsely, that an error's members "may be used uninitialized" where a result passed by
+// value is destroyed inside std::function's call; it warns the same of std::variant there, and GCC 12 and clang do not.
+// A result runs ~E only on an error it built, so the warning is silenced where the error is destroyed.
+#if defined(__GNUC__) && !defined(__clang__)
+#define PP_ROE_DESTROY_BEGIN _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic ignored \"-Wmaybe-uninitialized\"")
+#define PP_ROE_DESTROY_END _Pragma("GCC diagnostic pop")
+#else
+#define PP_ROE_DESTROY_BEGIN
+#define PP_ROE_DESTROY_END
+#endif
+
 namespace pp {
 
 struct RoeErrorBase {
@@ -158,6 +169,7 @@ private:
     new (&storage_) E(std::forward<A>(err));
   }
 
+  PP_ROE_DESTROY_BEGIN
   void destroy() {
     if (hasValue_) {
       using StorageType = typename std::remove_reference<T>::type;
@@ -166,6 +178,7 @@ private:
       reinterpret_cast<E*>(&storage_)->~E();
     }
   }
+  PP_ROE_DESTROY_END
 
   bool hasValue_;
   using StorageType = typename std::remove_reference<T>::type;
@@ -256,17 +269,22 @@ private:
   }
 
   // Destroys the error, if any; the result then reads as success.
+  PP_ROE_DESTROY_BEGIN
   void destroy() {
     if (!hasValue_) {
       reinterpret_cast<E*>(&storage_)->~E();
       hasValue_ = true;
     }
   }
+  PP_ROE_DESTROY_END
 
   bool hasValue_;
   typename std::aligned_union<0, E>::type storage_;
 };
 
 } // namespace pp
+
+#undef PP_ROE_DESTROY_BEGIN
+#undef PP_ROE_DESTROY_END
 
 #endif // PP_COMMON_RESULT_OR_ERROR_H
