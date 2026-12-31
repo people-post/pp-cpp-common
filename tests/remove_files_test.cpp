@@ -165,6 +165,29 @@ TEST_F(RemoveFilesTest, AFolderThatCannotBeListedCountsAsOne) {
   EXPECT_TRUE(fs::exists(hidden));
 }
 
+TEST_F(RemoveFilesTest, AFolderThatCannotBeListedAgainCountsAsOne) {
+  if (::geteuid() == 0) {
+    GTEST_SKIP() << "a user who may remove anything: the premise cannot hold";
+  }
+  const fs::path root = dir_ / "root";
+  const fs::path sub = root / "sub";
+  Touch(sub / "a.txt");
+  const RightsBack back(sub, fs::perms::owner_all);
+  // After sub was listed, an entry comes in and sub loses the right to be read.
+  const auto remove = [&](const fs::path& path, std::error_code& ec) {
+    if (path == sub / "a.txt") {
+      Touch(sub / "late.txt");
+      fs::permissions(sub, fs::perms::owner_write | fs::perms::owner_exec);
+    }
+    fs::remove(path, ec);
+  };
+
+  EXPECT_EQ(pp::internal::RemoveFiles({root}, [this](const milliseconds wait) { waits_.push_back(wait); }, remove), 1u);
+  EXPECT_TRUE(waits_.empty());
+  EXPECT_TRUE(fs::exists(sub));
+  EXPECT_FALSE(fs::exists(sub / "a.txt"));
+}
+
 #endif
 
 TEST_F(RemoveFilesTest, AFolderWithNewEntriesSinceItWasListedIsListedAgain) {

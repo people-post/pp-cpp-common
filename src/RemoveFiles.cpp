@@ -37,7 +37,7 @@ struct Entry {
   bool child_stayed = false;
 };
 
-/** The entries of folder `i` not seen before, appended; false when the folder could not be listed. */
+/** The entries folder `i` holds now, appended; false when the folder could not be listed (whole). */
 bool ListFolder(std::vector<Entry>& entries, const std::size_t i) {
   std::error_code ec;
   std::filesystem::directory_iterator it(entries[i].path, ec);
@@ -145,12 +145,16 @@ std::size_t RemoveFiles(const std::vector<std::filesystem::path>& paths,
         // Something came into the folder after it was listed, or (on Windows) a file removed while another handle had
         // it open keeps its name until that handle closes: list it again, and try its new entries next round.
         const std::size_t first_new = entries.size();
-        if (ListFolder(entries, i)) {
-          ListUnder(entries, first_new);
+        const bool listed = ListFolder(entries, i);
+        ListUnder(entries, first_new);
+        if (!listed) {
+          entries[i].unlisted = true;
+        }
+        // What the listing found, even part of the folder before it failed, gets its round.
+        if (listed || entries.size() > first_new) {
           held = true;
           continue;
         }
-        entries[i].unlisted = true;
       }
       Close(entries, entries[i], static_cast<bool>(ec));
     }
