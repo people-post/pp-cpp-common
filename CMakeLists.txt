@@ -15,6 +15,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PpFuzz.cmake")
 
 add_library(pp_common STATIC
   src/AtomicFileWrite.cpp
+  src/RemoveFiles.cpp
   src/CivilTime.cpp
   src/ExtArea.cpp
   src/Logger.cpp
@@ -108,6 +109,7 @@ if(PP_COMMON_BUILD_TESTS)
     tests/startup_timing_test.cpp
     tests/metrics_registry_test.cpp
     tests/public_address_test.cpp
+    tests/remove_files_test.cpp
     tests/utilities_test.cpp
     tests/value_meta_test.cpp
     tests/worker_pool_test.cpp
