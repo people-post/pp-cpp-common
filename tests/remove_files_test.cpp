@@ -20,6 +20,8 @@
 #endif
 #include <cstdlib>
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace {
@@ -116,6 +118,9 @@ TEST_F(RemoveFilesTest, ALinkIsRemovedAsItselfAndItsTargetStays) {
 }
 
 TEST_F(RemoveFilesTest, AFolderWithoutTheRightToWriteKeepsWhatIsInIt) {
+  if (::geteuid() == 0) {
+    GTEST_SKIP() << "a user who may remove anything: the premise cannot hold";
+  }
   const fs::path root = dir_ / "root";
   const fs::path locked = root / "locked";
   Touch(locked / "one.txt");
@@ -124,7 +129,7 @@ TEST_F(RemoveFilesTest, AFolderWithoutTheRightToWriteKeepsWhatIsInIt) {
   Touch(root / "free.txt");
   fs::permissions(locked, fs::perms::owner_read | fs::perms::owner_exec);
   const RightsBack back(locked, fs::perms::owner_all);
-  // The premise: nothing in the folder can be removed (not so for a user who may remove anything).
+  // The premise: nothing in the folder can be removed.
   std::error_code premise;
   fs::remove(locked / "one.txt", premise);
   ASSERT_EQ(premise, std::errc::permission_denied);
@@ -139,6 +144,9 @@ TEST_F(RemoveFilesTest, AFolderWithoutTheRightToWriteKeepsWhatIsInIt) {
 }
 
 TEST_F(RemoveFilesTest, AFolderThatCannotBeListedCountsAsOne) {
+  if (::geteuid() == 0) {
+    GTEST_SKIP() << "a user who may remove anything: the premise cannot hold";
+  }
   const fs::path root = dir_ / "root";
   const fs::path hidden = root / "hidden";
   Touch(hidden / "one.txt");
