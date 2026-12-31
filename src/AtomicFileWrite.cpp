@@ -1,5 +1,7 @@
 #include "common/AtomicFileWrite.h"
 
+#include "internal/FileRetry.h"
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -36,16 +38,6 @@ struct Part {
 
 #if defined(_WIN32)
 
-/** A refused replace is tried again this many times, waiting 2, 4 … 64 ms
- * (about 0.13 s in all). */
-constexpr int kRenameRetries = 6;
-
-/** The replace was refused for a handle someone else has open — one that closes
- * soon, unlike a missing directory. */
-bool Transient(const DWORD error) {
-  return error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION;
-}
-
 uint64_t Pid() {
   return static_cast<uint64_t>(_getpid());
 }
@@ -80,11 +72,11 @@ Roe<void> RenameOver(const std::filesystem::path& tmp_path, const std::filesyste
       return {};
     }
     const DWORD error = GetLastError();
-    if (!Transient(error) || attempt >= kRenameRetries) {
+    if (!internal::TransientFileError(error) || attempt >= internal::kFileRetries) {
       return Error("Failed to rename atomic write into place: " + final_path.string() + " (error " +
                    std::to_string(error) + ")");
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(2 << attempt));
+    std::this_thread::sleep_for(internal::FileRetryWait(attempt));
   }
 }
 
