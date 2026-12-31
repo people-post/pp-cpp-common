@@ -14,8 +14,8 @@ namespace pp {
  * What a wait can cure is tried again: on Windows a remove refused for a handle another program has open, and a folder
  * that has new entries since it was listed (they are listed and removed too). Every such entry of the call is tried
  * again together, in rounds 2, 4 … 64 ms apart as AtomicFileWrite's rename is: about 0.13 s at most for the whole
- * call, however many entries are held. A refusal no wait can cure (no right to remove, a read-only file) is not
- * waited for.
+ * call, however many entries are held. A read-only file goes as any other; a refusal no wait can cure (no right to
+ * remove) is not waited for.
  *
  * Returns how many files stayed: each file or link not removed, and one for each folder that could not be listed (what
  * is in it is not known). A folder that stayed is not counted otherwise, an empty one included.

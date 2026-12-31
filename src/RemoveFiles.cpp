@@ -91,7 +91,7 @@ bool Held(const Entry& entry, const std::error_code& ec) {
   }
   const auto error = static_cast<unsigned long>(ec.value());
   if (error == ERROR_ACCESS_DENIED) {
-    // A read-only file refuses for good.
+    // A read-only file is removed as any other; should a library refuse it, no wait would cure that.
     const DWORD attributes = GetFileAttributesW(entry.path.c_str());
     if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0) {
       return false;
