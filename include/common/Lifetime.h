@@ -19,7 +19,11 @@ namespace pp {
  *   more — no bound call can be running then.
  * - **Another thread:** InvalidateAndWait also waits for bound calls in progress, so once it returns
  *   none runs (a guest on a host's io thread, stopped from its own). Called from inside a bound call,
- *   it waits for the others only.
+ *   it waits for the others only. Work a call in progress binds meanwhile is in the new generation,
+ *   so it runs later, on any thread: that is the owner going on.
+ * - **The end:** CloseAndWait waits the same way and is final: nothing bound from then on runs, the
+ *   work a call in progress binds meanwhile included, and nothing Post hands over runs. An owner
+ *   whose destructor or last Stop waits uses it.
  *
  * Lock-free on the call path. Code that checks by hand (`Alive(token, snapshot)`) is not counted as in
  * progress: use it on the owner's thread only.
@@ -34,8 +38,8 @@ public:
   using Token = std::shared_ptr<State>;
 
   Lifetime() : state_(std::make_shared<State>()) {}
-  /** The owner is going: what it bound becomes a no-op (it does not wait; see InvalidateAndWait). */
-  ~Lifetime() { Invalidate(); }
+  /** The owner is going: what it bound becomes a no-op (it does not wait; see CloseAndWait). */
+  ~Lifetime() { Close(); }
 
   Lifetime(const Lifetime&) = delete;
   Lifetime& operator=(const Lifetime&) = delete;
@@ -44,7 +48,7 @@ public:
   uint64_t Snapshot() const { return state_->generation.load(std::memory_order_seq_cst); }
 
   static bool Alive(const Token& token, uint64_t snapshot) {
-    return token && token->generation.load(std::memory_order_seq_cst) == snapshot;
+    return token && (snapshot & kClosed) == 0 && token->generation.load(std::memory_order_seq_cst) == snapshot;
   }
   bool Alive(uint64_t snapshot) const { return Alive(state_, snapshot); }
 
@@ -54,11 +58,13 @@ public:
   /** Invalidate, then wait until no bound call runs on another thread. */
   void InvalidateAndWait() {
     Invalidate();
-    const uint32_t mine = InsideOnThisThread(state_.get());
-    for (uint32_t now = state_->inside.load(std::memory_order_seq_cst); now > mine;
-         now = state_->inside.load(std::memory_order_seq_cst)) {
-      state_->inside.wait(now, std::memory_order_seq_cst);
-    }
+    WaitForOthers();
+  }
+
+  /** InvalidateAndWait, and final: nothing bound from now on runs (see the class doc). */
+  void CloseAndWait() {
+    Close();
+    WaitForOthers();
   }
 
   /** `fn`, run only while the generation it was bound in lasts; counted while it runs. */
@@ -72,23 +78,40 @@ public:
       // Counted before the check: InvalidateAndWait sees the call, or the call sees the bump.
       token->inside.fetch_add(1, std::memory_order_seq_cst);
       const Inside inside(token.get());
-      if (token->generation.load(std::memory_order_seq_cst) != snapshot) {
+      if (!Alive(token, snapshot)) {
         return;
       }
       std::invoke(*held, std::forward<decltype(args)>(args)...);
     };
   }
 
-  /** Bind `task`, then hand it to `post`. */
+  /**
+   * Bind `task`, then hand it to `post`. Once closed, nothing it hands over runs; a Post begun after the close
+   * hands nothing over.
+   */
   template <typename PostFn>
   void Post(PostFn&& post, std::function<void()> task) const {
-    if (!task) {
+    if (!task || (Snapshot() & kClosed) != 0) {
       return;
     }
     std::forward<PostFn>(post)(Bind(std::move(task)));
   }
 
 private:
+  /** Set in the generation by the close; a snapshot holding it is never alive. Invalidate keeps it. */
+  static constexpr uint64_t kClosed = uint64_t{1} << 63;
+
+  void Close() { state_->generation.fetch_or(kClosed, std::memory_order_seq_cst); }
+
+  /** Until no bound call runs on another thread (one this thread is inside does not count). */
+  void WaitForOthers() const {
+    const uint32_t mine = InsideOnThisThread(state_.get());
+    for (uint32_t now = state_->inside.load(std::memory_order_seq_cst); now > mine;
+         now = state_->inside.load(std::memory_order_seq_cst)) {
+      state_->inside.wait(now, std::memory_order_seq_cst);
+    }
+  }
+
   /** Leaves a bound call: uncounts it (also when it throws) and wakes a waiting invalidation. */
   class Inside {
   public:

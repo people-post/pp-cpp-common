@@ -8,6 +8,7 @@
 #include <future>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 using pp::Lifetime;
 using namespace std::chrono_literals;
@@ -129,4 +130,80 @@ TEST(LifetimeTest, ConcurrentCallsAndAnInvalidationLeaveNoCallRunningAfterIt) {
     caller.join();
   }
   EXPECT_EQ(after_close.load(), 0) << "once it returned, no bound call ran";
+}
+
+namespace {
+
+// A bound call on another thread that, once `end` has begun (the generation moved), binds a next step and hands it
+// over, as an owner's step that posts the next one does. Returns the step; `end` has returned by then.
+std::function<void()> StepBoundWhileTheEndWaits(Lifetime& lifetime, const std::function<void()>& end, int& ran) {
+  const uint64_t before = lifetime.Snapshot();
+  std::promise<void> entered;
+  std::function<void()> next;
+  auto bound = lifetime.Bind([&]() {
+    entered.set_value();
+    while (lifetime.Alive(before)) {
+      std::this_thread::yield();
+    }
+    next = lifetime.Bind([&ran]() { ++ran; });
+  });
+  std::thread caller([&bound]() { bound(); });
+  entered.get_future().wait();
+  end();
+  caller.join();
+  return next;
+}
+
+} // namespace
+
+TEST(LifetimeTest, AStepBoundWhileInvalidateAndWaitWaitsRuns) {
+  Lifetime lifetime;
+  int ran = 0;
+  auto next = StepBoundWhileTheEndWaits(lifetime, [&lifetime]() { lifetime.InvalidateAndWait(); }, ran);
+  ASSERT_TRUE(next);
+  std::thread([&next]() { next(); }).join();
+  EXPECT_EQ(ran, 1) << "bound in the new generation: an owner that goes on runs it";
+}
+
+TEST(LifetimeTest, AStepBoundWhileCloseAndWaitWaitsIsANoOp) {
+  Lifetime lifetime;
+  int ran = 0;
+  auto next = StepBoundWhileTheEndWaits(lifetime, [&lifetime]() { lifetime.CloseAndWait(); }, ran);
+  ASSERT_TRUE(next);
+  std::thread([&next]() { next(); }).join();
+  EXPECT_EQ(ran, 0) << "closed: nothing bound from now on runs";
+}
+
+TEST(LifetimeTest, AfterCloseAndWaitNothingBoundRunsOrIsHandedOver) {
+  Lifetime lifetime;
+  int ran = 0;
+  auto before = lifetime.Bind([&ran]() { ++ran; });
+  lifetime.CloseAndWait();
+  before();
+  lifetime.Bind([&ran]() { ++ran; })();
+  lifetime.Invalidate();
+  lifetime.Bind([&ran]() { ++ran; })();
+  EXPECT_EQ(ran, 0);
+  EXPECT_FALSE(lifetime.Alive(lifetime.Snapshot()));
+  bool handed = false;
+  lifetime.Post([&handed](std::function<void()>) { handed = true; }, [&ran]() { ++ran; });
+  EXPECT_FALSE(handed) << "a closed owner hands nothing to another thread";
+}
+
+TEST(LifetimeTest, CloseAndWaitWaitsForACallInProgressElsewhere) {
+  Lifetime lifetime;
+  std::promise<void> entered;
+  std::promise<void> release;
+  auto released = release.get_future().share();
+  auto bound = lifetime.Bind([&entered, released]() {
+    entered.set_value();
+    released.wait();
+  });
+  std::thread caller([&bound]() { bound(); });
+  entered.get_future().wait();
+  auto closed = std::async(std::launch::async, [&lifetime]() { lifetime.CloseAndWait(); });
+  EXPECT_EQ(closed.wait_for(50ms), std::future_status::timeout) << "the call in progress holds it";
+  release.set_value();
+  caller.join();
+  EXPECT_EQ(closed.wait_for(5s), std::future_status::ready);
 }
