@@ -22,8 +22,8 @@ namespace pp {
  *   it waits for the others only. Work a call in progress binds meanwhile is in the new generation,
  *   so it runs later, on any thread: that is the owner going on.
  * - **The end:** CloseAndWait waits the same way and is final: nothing bound from then on runs, the
- *   work a call in progress binds meanwhile included, and Post hands nothing over. An owner whose
- *   destructor or last Stop waits uses it.
+ *   work a call in progress binds meanwhile included, and nothing Post hands over runs. An owner
+ *   whose destructor or last Stop waits uses it.
  *
  * Lock-free on the call path. Code that checks by hand (`Alive(token, snapshot)`) is not counted as in
  * progress: use it on the owner's thread only.
@@ -85,7 +85,10 @@ public:
     };
   }
 
-  /** Bind `task`, then hand it to `post`; once closed, nothing is handed over. */
+  /**
+   * Bind `task`, then hand it to `post`. Once closed, nothing it hands over runs; a Post begun after the close
+   * hands nothing over.
+   */
   template <typename PostFn>
   void Post(PostFn&& post, std::function<void()> task) const {
     if (!task || (Snapshot() & kClosed) != 0) {
